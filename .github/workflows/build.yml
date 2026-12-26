@@ -31,6 +31,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        id: toolchain
+        with:
+          path: |
+            build/${{ matrix.arch }}/crexx-llvm/bin
+            build/${{ matrix.arch }}/crexx-llvm/generated
+          key: crexx-v1-windows-${{ matrix.arch }}-${{ hashFiles('crexx/revision.txt', '.github/scripts/crexx_sdk.py', 'windows/bootstrap.ps1', '.github/workflows/build.yml') }}
+      - name: Try pinned cREXX SDK
+        if: steps.toolchain.outputs.cache-hit != 'true' && matrix.arch == 'x64'
+        run: python .github/scripts/crexx_sdk.py windows-${{ matrix.arch }} build/${{ matrix.arch }}/crexx-llvm
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         env:
           DOTNET_INSTALL_DIR: 'C:\Program Files\dotnet'
@@ -40,7 +50,7 @@ jobs:
         shell: pwsh
         run: |
           if ($env:RUNNER_ARCH -ne '${{ matrix.arch }}') { throw "Unexpected runner architecture" }
-          .\windows\bootstrap.ps1 -Arch ${{ matrix.arch }} -Jobs 4
+          .\windows\bootstrap.ps1 -Arch ${{ matrix.arch }} -Jobs 4 -UsePrebuilt:(Test-Path "build/${{ matrix.arch }}/crexx-llvm/bin")
       - name: Package Windows viewer and tools
         run: python .github/scripts/package.py windows-${{ matrix.arch }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -62,7 +72,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build the pinned cREXX toolchain
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        id: toolchain
+        with:
+          path: |
+            build/crexx-llvm/bin
+            build/crexx-llvm/generated
+          key: crexx-v1-macos-${{ env.MAC_ARCH }}-${{ hashFiles('crexx/revision.txt', '.github/scripts/crexx_sdk.py', 'windows/bootstrap.ps1', '.github/workflows/build.yml') }}
+      - name: Try pinned cREXX SDK
+        if: steps.toolchain.outputs.cache-hit != 'true'
+        run: python3 .github/scripts/crexx_sdk.py macos-${{ env.MAC_ARCH }} build/crexx-llvm
+      - name: Fetch matching private headers and build cREXX if needed
         shell: bash
         run: |
           set -euo pipefail
@@ -71,6 +91,8 @@ jobs:
           git init -q "$CREXX_SRC"
           git -C "$CREXX_SRC" fetch --depth 1 https://github.com/rvjansen/CREXX.git "$revision"
           git -C "$CREXX_SRC" checkout --detach "$revision"
+          echo "$CREXX_BIN" >> "$GITHUB_PATH"
+          if [[ -d "$CREXX_BIN" ]]; then exit 0; fi
           llvm="$(brew --prefix)/opt/llvm@18/lib/cmake/llvm"
           if [[ ! -f "$llvm/LLVMConfig.cmake" ]]; then
             brew install llvm
@@ -81,7 +103,6 @@ jobs:
             -DBUILD_TESTING=OFF -DENABLE_LLAMA=OFF -DCREXX_ENABLE_JIT=ON -DLLVM_DIR="$llvm"
           cmake --build build/crexx-llvm --parallel 3 --target \
             rxc rxas rxlink rxvm rxforge rxstdlib_forge rxvml rxpashim cstream_static
-          echo "$CREXX_BIN" >> "$GITHUB_PATH"
       - name: Build and test the SwiftUI app and native tools
         run: |
           make engine-check

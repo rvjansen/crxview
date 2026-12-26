@@ -3,6 +3,7 @@ param(
     [ValidateSet('arm64','x64')][string]$Arch = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString(),
     [string]$CrexxSource,
     [ValidateRange(1,128)][int]$Jobs = 8,
+    [switch]$UsePrebuilt,
     [switch]$PrepareOnly
 )
 $ErrorActionPreference = 'Stop'
@@ -82,7 +83,7 @@ try {
     if (!(Test-Path "$runtime\shared\Microsoft.NETCore.App\9.*")) { throw "Install the .NET 9 runtime for $Arch." }
     New-Item -ItemType Directory -Force $base | Out-Null
     Write-Host "Building $Arch on $hostArch in $base"
-    Install-LlvmSdk
+    if (!$UsePrebuilt) { Install-LlvmSdk }
     # A previous invocation may have used a local -CrexxSource checkout.
     if (!$CrexxSource -and (Test-Path "$toolchain\CMakeCache.txt")) {
         $entry = Select-String '^CMAKE_HOME_DIRECTORY:INTERNAL=' "$toolchain\CMakeCache.txt"
@@ -104,11 +105,13 @@ try {
     $env:CREXX_BIN = "$toolchain\bin"
     $env:CREXX_SRC = $CrexxSource
     $env:PATH = "$env:CREXX_BIN;$env:PATH"
-    Invoke-BuildTool cmake ($common + @('-S',$CrexxSource,'-B',$toolchain,'-DCREXX_ENABLE_JIT=ON',
-        '-DENABLE_LLAMA=OFF','-DBUILD_TESTING=OFF',"-DLLVM_DIR=$llvm/lib/cmake/llvm","-DPython3_EXECUTABLE=$python"))
-    # rxipfc's native link needs the static stream provider in addition to the VM plugin.
-    Invoke-BuildTool cmake @('--build',$toolchain,'--parallel',$Jobs,'--target',
-        'crexx','rxvm','rxforge','rxas','rxlink','rxc','rxstdlib_forge','rxcpack','cstream_static')
+    if (!$UsePrebuilt) {
+        Invoke-BuildTool cmake ($common + @('-S',$CrexxSource,'-B',$toolchain,'-DCREXX_ENABLE_JIT=ON',
+            '-DENABLE_LLAMA=OFF','-DBUILD_TESTING=OFF',"-DLLVM_DIR=$llvm/lib/cmake/llvm","-DPython3_EXECUTABLE=$python"))
+        # rxipfc's native link needs the static stream provider in addition to the VM plugin.
+        Invoke-BuildTool cmake @('--build',$toolchain,'--parallel',$Jobs,'--target',
+            'crexx','rxvm','rxforge','rxas','rxlink','rxc','rxstdlib_forge','rxcpack','cstream_static')
+    }
     Invoke-BuildTool cmake ($common + @('-S',$repo,'-B',$native,'-DCRXVIEW_ENGINE=ON','-DCRXVIEW_VIEWER=ON',
         '-DBUILD_TESTING=ON',"-DCREXX_BIN=$env:CREXX_BIN","-DCREXX_SRC=$CrexxSource",
         "-DZLIB_ROOT=$env:ZLIB_ROOT","-DPython3_EXECUTABLE=$python"))

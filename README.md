@@ -33,7 +33,12 @@ and notarized package for your Mac when available. See [release signing](.github
 
 The [workflow](.github/workflows/build.yml) runs on pull requests, pushes
 to `main`, tags beginning with `v` and manual runs. All four builds use the
-[same cREXX revision](crexx/revision.txt). Each job tests its build and
+[same cREXX revision](crexx/revision.txt). CI caches the native toolchain by platform
+and revision. On a cache miss, macOS and Windows x64 try the exact SDK from
+the cREXX `dev-snapshot` release and verify its SHA-256 against GitHub's
+asset digest. A mismatch fails the job. Missing or incomplete SDKs and
+Windows ARM64 use a source build. All jobs fetch the matching source for
+private headers and the license. Each job tests its build and
 compiles and exports the guide with the packaged tools before uploading.
 Version tags produce workflow artifacts without publishing a GitHub Release.
 
