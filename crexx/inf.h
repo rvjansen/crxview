@@ -41,6 +41,8 @@ typedef struct {
     /* One style per Markdown block, e.g. "paragraph", "code swift",
        "item 2 todo", "quote", "rule", "image", "reference" or "table". */
     const char **markdown_styles;
+    const char *pdf_box;  /* inherited MediaBox, four space-separated coordinates */
+    const char *pdf_runs; /* approximate text placement, separated by ASCII 31 */
 } inf_page;
 /* UTF-8 Markdown. Caller releases the result with free(). */
 char *inf_markdown(const inf_book *book);

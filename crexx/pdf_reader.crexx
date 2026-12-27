@@ -1,27 +1,49 @@
-/* Classic PDF cross-reference tables, page trees and content streams.
-   First pass emits P for a page, S offset length flate for each stream.
-   Second pass receives the bounded, inflated streams from the host. */
+/* Classic tables or a single xref stream. Z requests bounded inflation
+   of xref and object streams before walking the page tree. P starts a
+   page, V supplies its box, M binds a font and S requests stream data. */
 options levelb
 import rxfnsb
 arg args = .string[]
 if args[0] = 2 then do
   if args[1] == '--fields' then args = readlines(args[2],1,0,'return')
 end
-if args[0] > 1 then do
+if args[1] == 'text' then do
   say 'D'
   pages = 0
   resource = ''
   commands = ''
+  runs = ''
+  codes = .string[]
+  advances = .int[]
+  names = ''
+  slotsUsed = ''
   do field = 2 to args[0]
     if left(args[field],1) == 'P' then do
+      names = ''
+      slotsUsed = ''
       resource = strip(substr(args[field],2))
       pages = pages+1
       say 'T1 0 Page '||pages
     end
+    else if left(args[field],1) == 'M' then do
+      names = names||' /'||word(args[field],2)
+      mapSlot = number(word(args[field],3))
+      if mapSlot < 1 | mapSlot > 128 then return 1
+      slotsUsed = slotsUsed mapSlot
+      if word(args[field],4) == 'load' then do
+        metrics = loadWidths(subword(args[field],5),mapSlot,advances)
+        field = field+1
+        if field > args[0] then return 1
+        loaded = loadMap(x2c(args[field]),mapSlot,codes)
+      end
+    end
+    else if left(args[field],1) == 'V' then say args[field]
     else if left(args[field],1) == 'N' then say args[field]
     else do
       commands = ''
-      extracted = textStream(x2c(args[field]),resource,commands)
+      runs = ''
+      extracted = textStream(x2c(args[field]),resource,commands,names,slotsUsed,codes,runs,advances)
+      if commands == '' & runs <> '' & resource <> 'skip' then say 'U'||runs
       if commands <> '' then say 'G'||commands
       if extracted \== '' then say 'B0 0 '||changestr(d2c(10),extracted,d2c(10)||'>')
     end
@@ -39,6 +61,7 @@ marker = lastpos('startxref',tail)
 if marker = 0 then return 1
 xref = number(word(substr(tail,marker+9),1))
 offsets = .int[]
+packedObjects = .string[]
 root = -1
 i = 0
 id = 0
@@ -47,7 +70,90 @@ chain = 0
 /* Newest table wins. A linearized PDF can point forward via Prev. */
 do chain = 1 to 32
   if xref < 1 | xref+4 > n then return 1
-  if bin2x(binsubstr(b,xref+1,4)) <> '78726566' then return 1
+  if bin2x(binsubstr(b,xref+1,4)) <> '78726566' then do
+    if chain <> 1 then return 1
+    cursor = xref+1
+    obj = number(nextToken(b,cursor))
+    if obj < 1 | obj >= 250000 then return 1
+    offsets[obj+1] = xref
+    trailer = header(b,offsets,packedObjects,obj)
+    if pos('/XRef',trailer) = 0 | pos('/Encrypt',trailer) > 0 then return 1
+    if pos('/Prev',trailer) > 0 | pos('/Index',trailer) > 0 then return 1
+    root = keyNumber(trailer,'Root')
+    xrefCount = keyNumber(trailer,'Size')
+    widths = refs(trailer,'W')
+    if xrefCount <= obj | xrefCount > 250000 | words(widths) <> 3 then return 1
+    if word(widths,1) <> 1 then return 1
+    xrefA = number(word(widths,2))
+    xrefC = number(word(widths,3))
+    if xrefA < 1 | xrefA > 4 | xrefC < 1 | xrefC > 4 then return 1
+    if args[0] = 1 then do
+      xrefRequest = streamRange(b,xref,trailer)
+      if xrefRequest == '' then return 1
+      say 'Z' xrefRequest
+      return 0
+    end
+    raw = args[2]
+    stride = 2*(1+xrefA+xrefC)
+    if length(raw) <> xrefCount*stride then return 1
+    owners = .int[]
+    slots = .int[]
+    required = .int[]
+    do i = 1 to xrefCount
+      k = 1+(i-1)*stride
+      kind = x2d(substr(raw,k,2))
+      xrefValue = x2d(substr(raw,k+2,2*xrefA))
+      offsets[i] = -1
+      if kind = 1 then do
+        if xrefValue < 1 | xrefValue >= n then return 1
+        offsets[i] = xrefValue
+      end
+      else if kind = 2 then do
+        if xrefValue < 1 | xrefValue >= xrefCount then return 1
+        owners[i] = xrefValue
+        slots[i] = x2d(substr(raw,k+2+2*xrefA,2*xrefC))
+        required[xrefValue+1] = 1
+      end
+      else if kind <> 0 then return 1
+    end
+    xrefField = 2
+    do j = 2 to required[0]
+      if required[j] <> 1 then iterate
+      xrefInfo = header(b,offsets,packedObjects,j-1)
+      if pos('/ObjStm',xrefInfo) = 0 then return 1
+      xrefField = xrefField+1
+      if xrefField > 4096 then return 2
+      if args[0] = 2 then do
+        objectRequest = streamRange(b,offsets[j],xrefInfo)
+        if objectRequest == '' then return 1
+        say 'Z' objectRequest
+        iterate
+      end
+      if xrefField > args[0] then return 1
+      xrefSize = keyNumber(xrefInfo,'N')
+      first = keyNumber(xrefInfo,'First')
+      if xrefSize < 1 | xrefSize > 4096 | first < 1 | first > 131072 then return 1
+      xrefContents = x2c(args[xrefField])
+      if first >= length(xrefContents) then return 1
+      pairs = flatten(left(xrefContents,first))
+      if words(pairs) <> 2*xrefSize then return 1
+      last = length(xrefContents)-first
+      do i = xrefSize to 1 by -1
+        id = number(word(pairs,2*i-1))
+        xrefStart = number(word(pairs,2*i))
+        if id <= 0 | id >= xrefCount | xrefStart < 0 | xrefStart >= last then return 1
+        if id < owners[0] then do
+          if owners[id+1] = j-1 then do
+            if slots[id+1] <> i-1 | last-xrefStart > 65536 then return 1
+            packedObjects[id+1] = id||' 0 obj '||flatten(substr(xrefContents,first+xrefStart+1,last-xrefStart))
+          end
+        end
+        last = xrefStart
+      end
+    end
+    if xrefField > args[0] then return 0
+    leave
+  end
   p = xref+5
   do forever
     token = nextToken(b,p)
@@ -81,11 +187,12 @@ do chain = 1 to 32
   if xref < 0 then leave
 end
 if chain > 32 then return 2
-catalog = header(b,offsets,root)
+catalog = header(b,offsets,packedObjects,root)
 if pos('/Catalog',catalog) = 0 then return 1
 tree = keyNumber(catalog,'Pages')
 if tree <= 0 then return 1
 stack = .int[]
+boxes = .string[]
 seen = .int[]
 stack[1] = tree
 depth = 1
@@ -94,16 +201,21 @@ pageIndex = .int[]
 pagesSeen = 0
 expected = -1
 streams = 0
+maps = .int[]
+mapCount = 0
 do while depth > 0
   id = stack[depth]
+  box = ''
+  if depth <= boxes[0] then box = boxes[depth]
   depth = depth-1
   if id <= 0 | id >= offsets[0] then return 1
   if id <= seen[0] then do
     if seen[id+1] = 1 then return 1
   end
   seen[id+1] = 1
-  node = header(b,offsets,id)
+  node = header(b,offsets,packedObjects,id)
   if node == '' then return 1
+  if pos('/MediaBox',node) > 0 then box = refs(node,'MediaBox')
   if id = tree then expected = keyNumber(node,'Count')
   if pos('/Kids',node) > 0 then do
     kids = refs(node,'Kids')
@@ -112,6 +224,7 @@ do while depth > 0
       depth = depth+1
       if depth > 65535 then return 2
       stack[depth] = number(word(kids,i))
+      boxes[depth] = box
     end
     iterate
   end
@@ -120,13 +233,55 @@ do while depth > 0
   if pagesSeen > 65535 then return 2
   pageIndex[id+1] = pagesSeen
   contents = refs(node,'Contents')
-  if words(contents) = 1 | words(contents) = 3 then say 'P '||imageResource(b,offsets,node)
+  if words(contents) = 1 | words(contents) = 3 then say 'P '||imageResource(b,offsets,packedObjects,node)
   else say 'P skip'
+  if words(box) = 4 & verify(box,' 0123456789.+-') = 0 then say 'V'||box
+  /* Collect only the ToUnicode streams used by Identity-H page fonts. */
+  resources = node
+  ref = keyNumber(node,'Resources')
+  if ref > 0 then resources = header(b,offsets,packedObjects,ref)
+  atFont = pos('/Font',resources)
+  if atFont > 0 then do
+    fonts = strip(substr(resources,atFont+5))
+    if left(fonts,2) == '<<' then do
+      endFont = pos('>>',fonts)
+      if endFont > 2 & endFont < 8192 then do
+        fonts = substr(fonts,3,endFont-3)
+        do f = 1 to 128
+          slash = pos('/',fonts)
+          if slash = 0 then leave
+          fonts = substr(fonts,slash+1)
+          fontName = word(fonts,1)
+          fontID = number(word(fonts,2))
+          if verify(fontName,'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-') > 0 then iterate
+          font = header(b,offsets,packedObjects,fontID)
+          if pos('/Identity-H',font) = 0 then iterate
+          mapID = keyNumber(font,'ToUnicode')
+          if mapID <= 0 | mapID >= offsets[0] then iterate
+          if mapID >= maps[0] then maps[mapID+1] = 0
+          if maps[mapID+1] = 0 then do
+            mapInfo = header(b,offsets,packedObjects,mapID)
+            range = streamRange(b,offsets[mapID+1],mapInfo)
+            if range == '' | mapCount >= 128 then iterate
+            mapCount = mapCount+1
+            maps[mapID+1] = mapCount
+            desc = header(b,offsets,packedObjects,number(word(refs(font,'DescendantFonts'),1)))
+            widthsObject = header(b,offsets,packedObjects,keyNumber(desc,'W'))
+            spec = subword(widthsObject,4)
+            if length(spec) > 32768 | verify(spec,'0123456789 []') > 0 then spec = ''
+            say 'M' fontName mapCount 'load' keyNumber(desc,'DW') spec
+            say 'S' range
+          end
+          else say 'M' fontName maps[mapID+1]
+        end
+      end
+    end
+  end
   do i = 1 to words(contents) by 3
     streams = streams+1
     if streams > 65535 then return 2
     streamID = number(word(contents,i))
-    info = header(b,offsets,streamID)
+    info = header(b,offsets,packedObjects,streamID)
     if info == '' then return 1
     flate = pos('/FlateDecode',info) > 0
     if pos('/Filter',info) > 0 & flate = 0 then iterate
@@ -134,7 +289,7 @@ do while depth > 0
     if size < 0 then return 1
     lenField = substr(info,pos('/Length',info)+7)
     if left(word(lenField,3),1) == 'R' then do
-      indirect = header(b,offsets,size)
+      indirect = header(b,offsets,packedObjects,size)
       size = number(word(indirect,4))
     end
     if size < 0 then return 1
@@ -153,7 +308,7 @@ end
 if pagesSeen = 0 | pagesSeen <> expected then return 1
 /* Follow local explicit destinations in the optional outline. Malformed
    or cyclic outlines must not prevent text extraction. */
-marks = header(b,offsets,keyNumber(catalog,'Outlines'))
+marks = header(b,offsets,packedObjects,keyNumber(catalog,'Outlines'))
 id = keyNumber(marks,'First')
 depth = 1
 visited = .int[]
@@ -163,7 +318,7 @@ do entry = 1 to 8192
     if visited[id+1] = 1 then leave
   end
   visited[id+1] = 1
-  outlineItem = header(b,offsets,id)
+  outlineItem = header(b,offsets,packedObjects,id)
   dest = refs(outlineItem,'Dest')
   if word(dest,3) == 'R' then do
     target = number(word(dest,1))
@@ -237,8 +392,11 @@ refs: procedure = .string
   return word(value,1)
 
 header: procedure = .string
-  arg data = .binary, table = .int[], obj = .int
+  arg data = .binary, table = .int[], packedObjects = .string[], obj = .int
   if obj <= 0 | obj >= table[0] then return ''
+  if obj < packedObjects[0] then do
+    if packedObjects[obj+1] <> '' then return packedObjects[obj+1]
+  end
   at = table[obj+1]+1
   if at < 2 | at > binlength(data) then return ''
   chunk = binsubstr(data,at,min(65536,binlength(data)-at+1))
@@ -253,8 +411,10 @@ header: procedure = .string
 /* A small content-stream interpreter for simple fonts and scan OCR.
    Publish graphics only when the entire page is supported. */
 textStream: procedure = .string
-  arg text = .string, resource = .string, expose commands = .string
+  arg text = .string, resource = .string, expose commands = .string, names = .string, slotsUsed = .string, codes = .string[], expose runs = .string, advances = .int[]
   supported = resource <> 'skip'
+  fontSlot = 0
+  face = ''
   invisible = 0
   drawing = ''
   if pos('BT',text) = 0 then do
@@ -269,9 +429,12 @@ textStream: procedure = .string
   active = 0
   array = 0
   pending = ''
+  extent = 0
   result = ''
   previous = ''
   white = ' '||nl
+  operands = ''
+  separator = d2c(31)
   delim = white||'[]()<>{}/%'
   do while p <= n
     ch = substr(text,p,1)
@@ -284,6 +447,7 @@ textStream: procedure = .string
     end
     if ch == '(' then do
       part = literal(text,p)
+      if fontSlot > 0 then part = mappedText(c2x(part),fontSlot,codes,advances,extent)
       if active then do
         if array = 0 then pending = ''
         assembler append pending,part
@@ -305,13 +469,15 @@ textStream: procedure = .string
       if length(raw)%2 = 1 then raw = raw||'0'
       if active & verify(raw,'0123456789abcdefABCDEF') = 0 then do
         if array = 0 then pending = ''
-        part = x2c(raw)
+        if fontSlot > 0 then part = mappedText(raw,fontSlot,codes,advances,extent)
+        else part = x2c(raw)
         assembler append pending,part
       end
       p = last+1
       iterate
     end
     if ch == '[' then do
+      extent = 0
       array = 1
       pending = ''
       iterate
@@ -326,6 +492,39 @@ textStream: procedure = .string
       p = p+1
     end
     op = substr(text,start,p-start)
+    if array & fontSlot > 0 & length(op) <= 6 then do
+      if left(op,1) == '-' & number(substr(op,2)) >= 0 then extent = extent+number(substr(op,2))
+      else if number(op) >= 0 then extent = extent-number(op)
+    end
+    /* Separate text placement from the complete graphics list. Native
+       renderers can substitute fonts without claiming full fidelity. */
+    if length(runs) < 524288 then do
+      record = ''
+      if verify(op,'0123456789.+-') = 0 & length(op) <= 32 then do
+        if words(operands) >= 6 then operands = ''
+        operands = operands||' '||op
+      end
+      else do
+        if op == 'cm' & words(operands) = 6 then record = 'matrix'||operands
+        if op == 'q' then record = 'save'
+        if op == 'Q' then record = 'restore'
+        if op == 'BT' then record = 'begin'
+        if active then do
+          if op == 'Tr' then invisible = previous == '3'
+          if op == 'Tm' & words(operands) = 6 then record = 'place'||operands
+          if (op == 'Td' | op == 'TD') & words(operands) = 2 then record = 'shift'||operands
+          if op == 'Tf' & words(operands) = 1 then record = 'size'||operands
+          if (op == 'Tj' | op == 'TJ') & invisible = 0 & pending <> '' then do
+            record = 'text '||extent||' '||translate(pending,'    ',nl||d2c(13)||separator||d2c(0))
+          end
+        end
+        operands = ''
+      end
+      if record <> '' then do
+        record = record||separator
+        assembler append runs,record
+      end
+    end
     if supported & length(drawing) > 8192 then supported = 0
     if supported then do
       if active then do
@@ -342,6 +541,12 @@ textStream: procedure = .string
     end
     select
       when op == 'BT' then active = 1
+      when active & left(op,1) == '/' then face = op
+      when active & op == 'Tf' then do
+        binding = wordpos(face,names)
+        fontSlot = 0
+        if binding > 0 then fontSlot = number(word(slotsUsed,binding))
+      end
       /* Tr survives ET. After a restore require explicit invisible mode again. */
       when op == 'Q' then invisible = 0
       when op == 'ET' then do
@@ -351,6 +556,7 @@ textStream: procedure = .string
       when active & (op == 'Tj' | op == 'TJ' | op == "'" | op == '"') then do
         if op == "'" | op == '"' then result = result||nl
         assembler append result,pending
+        extent = 0
         pending = ''
       end
       when active & (op == 'T*' | op == 'TD' | (op == 'Td' & previous <> '0')) then do
@@ -416,7 +622,7 @@ literal: procedure = .string
 /* A single direct XObject resource. Keep compressed image data in the
    original file until the GUI requests this page. */
 imageResource: procedure = .string
-  arg data = .binary, table = .int[], node = .string
+  arg data = .binary, table = .int[], packedObjects = .string[], node = .string
   at = pos('/XObject',node)
   if at = 0 then return ''
   dict = strip(substr(node,at+8))
@@ -424,7 +630,7 @@ imageResource: procedure = .string
   name = word(substr(dict,3),1)
   if left(name,1) <> '/' | length(name) > 64 then return ''
   obj = number(word(substr(dict,3),2))
-  info = header(data,table,obj)
+  info = header(data,table,packedObjects,obj)
   if pos('/Decode ',info) > 0 | pos('/Decode[',info) > 0 then return ''
   if pos('/Subtype/Image',info) = 0 | pos('/Mask',info) > 0 | pos('/SMask',info) > 0 then return ''
   w = keyNumber(info,'Width')
@@ -481,3 +687,107 @@ displayList: procedure = .string
   end
   if depth <> 0 | params <> '' then return ''
   return result
+
+
+streamRange: procedure = .string
+  arg data = .binary, offset = .int, info = .string
+  size = keyNumber(info,'Length')
+  if offset <= 0 | size <= 0 | size > 8388608 then return ''
+  flate = pos('/FlateDecode',info) > 0
+  if pos('/Filter',info) > 0 & flate = 0 then return ''
+  if pos('/Predictor',info) > 0 then return ''
+  start = offset+length(info)+6
+  if start+size+2 > binlength(data) then return ''
+  if bin2x(binsubstr(data,start-5,6)) <> '73747265616D' then return ''
+  if binbyte(data,start+1) = 13 then start = start+1
+  if binbyte(data,start+1) = 10 then start = start+1
+  return start size flate
+
+/* Bounded two-byte Identity-H CMaps. Store BMP destinations from bfchar
+   and contiguous bfrange entries. Ignore unsupported sequences. */
+loadMap: procedure = .int
+  arg source = .string, slot = .int, expose codes = .string[]
+  if length(source) > 262144 then return 0
+  codes[slot*4096] = ''
+  mode = 0
+  cursor = 1
+  budget = 8192
+  do while cursor <= length(source)
+    finish = pos(d2c(10),source,cursor)
+    if finish = 0 then finish = length(source)+1
+    line = strip(substr(source,cursor,finish-cursor))
+    cursor = finish+1
+    if pos('beginbfchar',line) > 0 then mode = 2
+    else if pos('beginbfrange',line) > 0 then mode = 3
+    else if left(line,3) == 'end' then mode = 0
+    else if mode > 0 & left(line,1) == '<' then do
+      line = translate(line,'   ','<>'||d2c(13))
+      if words(line) <> mode | verify(line,' 0123456789ABCDEFabcdef') > 0 then iterate
+      dest = word(line,mode)
+      if length(word(line,1)) <> 4 | length(dest)%4 <> 0 | length(dest) > 16 then iterate
+      if mode = 3 & length(dest) <> 4 then iterate
+      low = x2d(word(line,1))
+      high = low
+      if mode = 3 then do
+        if length(word(line,2)) <> 4 then iterate
+        high = x2d(word(line,2))
+      end
+      if high < low | high >= 4096 then iterate
+      budget = budget-(high-low+1)
+      if budget < 0 then leave
+      point = x2d(left(dest,4))
+      do code = low to high
+        glyph = ''
+        do part = 1 to length(dest) by 4
+          unit = point
+          if part > 1 then unit = x2d(substr(dest,part,4))
+          if unit > 31 & unit < 65535 & (unit < 55296 | unit > 57343) then glyph = glyph||d2c(unit)
+        end
+        codes[(slot-1)*4096+code+1] = glyph
+        point = point+1
+      end
+    end
+  end
+  return 1
+
+mappedText: procedure = .string
+  arg raw = .string, slot = .int, codes = .string[], advances = .int[], expose extent = .int
+  out = ''
+  do i = 1 to length(raw)-3 by 4
+    code = x2d(substr(raw,i,4))
+    if code >= 4096 then iterate
+    index = (slot-1)*4096+code+1
+    if index > codes[0] then iterate
+    distance = advances[index]
+    if distance = 0 then distance = advances[524288+slot]
+    extent = extent+distance
+    glyph = codes[index]
+    assembler append out,glyph
+  end
+  return out
+
+
+/* CID widths in thousandths of the font size, W [first [w1 w2 ...] ...]. */
+loadWidths: procedure = .int
+  arg spec = .string, slot = .int, expose advances = .int[]
+  fallback = number(word(spec,1))
+  if fallback < 0 | fallback > 5000 then fallback = 500
+  advances[524288+slot] = fallback
+  line = strip(subword(spec,2))
+  if left(line,1) <> '[' then return 0
+  cursor = 2
+  do while cursor <= length(line)
+    first = pos('[',line,cursor)
+    if first = 0 then leave
+    base = number(strip(substr(line,cursor,first-cursor)))
+    last = pos(']',line,first)
+    if base < 0 | last = 0 then leave
+    widths = substr(line,first+1,last-first-1)
+    do k = 1 to words(widths)
+      if base+k > 4096 then leave
+      distance = number(word(widths,k))
+      if distance > 0 & distance <= 5000 then advances[(slot-1)*4096+base+k] = distance
+    end
+    cursor = last+1
+  end
+  return 1

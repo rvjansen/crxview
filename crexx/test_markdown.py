@@ -54,6 +54,9 @@ with tempfile.TemporaryDirectory() as work:
     pdf = tools.parent / "pages.pdf"
     content = subprocess.check_output([export, pdf, "-"], encoding="utf-8")
     assert "# Page 1\n\nFirst (page) café" in content and "# Page 2\n\nSecond page" in content
+    packed = subprocess.check_output([export, tools.parent / "packed.pdf", "-"], encoding="utf-8")
+    assert "# Page 1\n\nThe AB" in packed
+    assert subprocess.run([export, tools.parent / "bad-slot.pdf", "-"], capture_output=True).returncode
     empty = root / "no-text.md"
     assert subprocess.run([export, tools.parent / "no-text.pdf", empty], capture_output=True).returncode
     assert not empty.exists()

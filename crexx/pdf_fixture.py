@@ -50,8 +50,44 @@ def write_pdf(path, trailer=b"", kids=b"4 0 R 3 0 R", graphics=None, xref_stream
     path.write_bytes(doc)
 
 
+def compressed_book(path, bad_slot=False):
+    """Object stream, inherited MediaBox, CID widths and a multi-letter glyph."""
+    packed = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 300 400] >>",
+        b"<< /Type /Page /Parent 2 0 R /Resources 4 0 R /Contents 8 0 R >>",
+        b"<< /Font << /F1 5 0 R >> >>",
+        b"<< /Type /Font /Subtype /Type0 /Encoding /Identity-H /ToUnicode 9 0 R /DescendantFonts [6 0 R] >>",
+        b"<< /Type /Font /Subtype /CIDFontType2 /DW 500 /W 7 0 R >>",
+        b"[1 [600 500 450 450]]",
+    ]
+    doc = bytearray(b"%PDF-1.7\n")
+    index = bytearray(b"\0\0\0\0\xff\xff")
+    pairs, body = bytearray(), bytearray()
+    for slot, obj in enumerate(packed):
+        pairs += b"%d %d " % (slot + 1, len(body))
+        body += obj + b"\n"
+        index += bytes((2, 0, 0, 10)) + (slot + int(bad_slot)).to_bytes(2, "big")
+    objects = [
+        stream(b"BT /F1 12 Tf 25 300 Td [<00010002> -250 <00030004>] TJ ET", True),
+        stream(b"2 beginbfchar\n<0001> <00540068>\n<0002> <0065>\nendbfchar\n"
+               b"1 beginbfrange\n<0003> <0004> <0041>\nendbfrange\n", True),
+        (b"<< /Type /ObjStm /N 7 /First %d " % len(pairs)) + stream(pairs + body, True)[2:],
+    ]
+    for number, data in enumerate(objects, 8):
+        index += b"\1" + len(doc).to_bytes(3, "big") + b"\0\0"
+        doc += b"%d 0 obj\n" % number + data + b"\nendobj\n"
+    xref = len(doc)
+    index += b"\1" + xref.to_bytes(3, "big") + b"\0\0"
+    doc += b"11 0 obj\n<< /Type /XRef /Size 12 /Root 1 0 R /W [1 3 2] " + stream(index, True)[2:]
+    doc += b"\nendobj\nstartxref\n%d\n%%%%EOF\n" % xref
+    path.write_bytes(doc)
+
+
 if __name__ == "__main__":
     folder = Path(sys.argv[1])
+    compressed_book(folder / "packed.pdf")
+    compressed_book(folder / "bad-slot.pdf", bad_slot=True)
     write_pdf(folder / "pages.pdf")
     write_pdf(folder / "no-text.pdf", blank=True)
     write_pdf(folder / "xref.pdf", xref_stream=True,

@@ -427,6 +427,8 @@ static int parse_layout(inf_book *b) {
             page->partial = s[0]=='1';
             page->drawing = s+2;
         }
+        else if (tag == 'V' && b->pdf) page->pdf_box = s;
+        else if (tag == 'U' && b->pdf) page->pdf_runs = s;
         else if (tag == 'G') page->drawing = s;
         else if (tag == 'A') {
             int *a = grow(page->automatic,page->auto_count,sizeof(int));
@@ -542,25 +544,35 @@ static int pdf_stream(FILE *file, fields *a, size_t offset, size_t size, int fla
     return a->error;
 }
 
+/* Only the host performs bounded reads and inflation. Extra passes supply
+   the cross-reference stream and then the referenced object streams. */
 static int pdf_fields(inf_book *b, fields *a) {
-    char *path[] = {b->path,NULL};
-    inf_book index = {0};
-    int rc = run_module(&index,&rxforge_pkg_pdf_reader,1,path);
-    if (!rc && !index.text) rc = INF_INVALID;
-    field(a,"text");
-    for (char *p=index.text; !rc && *p;) {
-        char *end = strchr(p,'\n');
-        if (!end) { rc=INF_INVALID; break; }
-        *end = 0;
-        size_t offset, size;
-        int flate;
-        if (*p == 'P' || *p == 'N') push(a,strdup(p));
-        else if (sscanf(p,"S %zu %zu %d",&offset,&size,&flate)==3)
-            rc = pdf_stream(b->source,a,offset,size,flate);
-        else rc = INF_INVALID;
-        p = end+1;
+    fields input = {0};
+    push(&input,strdup(b->path));
+    int rc = input.error;
+    for (int pass=0; !rc && pass<3; pass++) {
+        inf_book index = {0};
+        rc = run_module(&index,&rxforge_pkg_pdf_reader,input.n,input.v);
+        if (!rc && !index.text) rc = INF_INVALID;
+        int more = !rc && index.text[0]=='Z';
+        if (!more) field(a,"text");
+        for (char *p=index.text; !rc && *p;) {
+            char *end = strchr(p,'\n');
+            if (!end) { rc=INF_INVALID; break; }
+            *end = 0;
+            size_t offset, size;
+            int flate;
+            if (!more && (*p == 'P' || *p == 'N' || *p == 'M' || *p == 'V')) push(a,strdup(p));
+            else if (*p == (more ? 'Z' : 'S') && sscanf(p+1,"%zu %zu %d",&offset,&size,&flate)==3)
+                rc = pdf_stream(b->source,more ? &input : a,offset,size,flate);
+            else rc = INF_INVALID;
+            p = end+1;
+        }
+        free(index.text);
+        if (!more) break;
+        if (pass==2) rc = INF_INVALID;
     }
-    free(index.text);
+    clear_fields(&input);
     return rc;
 }
 
