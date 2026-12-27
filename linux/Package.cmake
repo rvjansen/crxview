@@ -1,0 +1,8 @@
+set(CPACK_GENERATOR DEB)
+set(CPACK_PACKAGE_NAME crxview)
+set(CPACK_PACKAGE_CONTACT "crxview maintainers")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "OS/2 INF, HLP, Markdown, PDF and DjVu viewer and conversion tools")
+set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+set(CPACK_PACKAGE_VERSION "0.4.0" CACHE STRING "Linux package version")
+include(CPack)

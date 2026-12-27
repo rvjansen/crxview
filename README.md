@@ -9,6 +9,8 @@ Launch the app with `open macos/build/crxview.app`. Without a document,
 crxview opens the [built-in guide](README.ipf). Edit this IPF source and
 run `make viewer` to rebuild the bundled `README.inf`.
 
+The [Linux viewer](linux/README.md) uses GTK4 to read OS/2 INF and HLP books, Markdown, PDFs and DjVu scans.
+
 ## Download a build
 
 Open **Actions → Build and package**, select a run and download the ZIP for
@@ -20,6 +22,8 @@ your machine from **Artifacts**. Extract the entire folder before launching.
 | `crxview-macos-x86_64.zip` | `crxview.app` on Intel Macs |
 | `crxview-windows-arm64.zip` | `CrxView.exe` on Windows ARM64 |
 | `crxview-windows-x64.zip` | `CrxView.exe` on Windows x64 |
+| `crxview-ubuntu-24.04` | Install the extracted x86-64 .deb and run `crxview` |
+| `crxview-ubuntu-24.04-arm` | Install the extracted ARM64 .deb and run `crxview` |
 
 The Windows ZIPs include .NET and the Windows App SDK. See the
 [portable installation instructions](windows/README.md#install-the-portable-version)
@@ -118,8 +122,9 @@ This produces `build/libinf.a`, `build/bin/book2md`, `build/bin/inf2ipf`, `build
 Omit `BUILD` to use the viewer's default directory, `macos/build`.
 The engine checks exercise Unicode
 search, automatic links, footnotes, compressed artwork, export and
-recompilation. The build has been tested on macOS. The Linux and Windows
-build rules still need validation on their respective platforms. The
+recompilation. The Make build has been tested on macOS. The Linux and Windows
+Make rules still need validation. The [Linux CMake build](linux/README.md)
+has passed the engine and viewer tests on Ubuntu 24.04 ARM64. The
 Windows rules assume a GNU-compatible toolchain with a POSIX shell.
 
 ## Build the viewer on macOS
@@ -295,7 +300,8 @@ open -a "$PWD/macos/build/crxview.app" "$PWD"/macos/doc/Information_Presentation
 ```
 
 [The cREXX reader](crexx/pdf_reader.crexx) follows traditional cross-reference
-tables (including the linearized guide's Prev chain), traverses the page
+tables (including the linearized guide's Prev chain) and single cross-reference
+streams with a full index. It expands compressed object containers, traverses the page
 tree and interprets text-showing operators in uncompressed or FlateDecode
 content streams. The host provides zlib decompression. Each page appears
 as a topic in the portable API, with extracted UTF-8 text for search.
@@ -314,13 +320,14 @@ layer. Scans without a text layer are viewable but have no searchable body.
 
 If the portable parser cannot open a PDF, the macOS viewer also tries
 PDFKit for the entire document, including search and bookmarks. This covers
-files larger than 1 GiB and PDFs with compressed cross-reference streams
-such as the cREXX Language Reference. The viewer supports up to 65,535 pages
+files larger than 1 GiB and unsupported cross-reference layouts. The viewer supports up to 65,535 pages
 when using PDFKit directly.
 
-The portable parser targets unencrypted PDFs with classic cross-reference tables.
-It does not support cross-reference streams, compressed object containers,
-full font mapping, OCR generation or PDF-to-IPF conversion. Text extraction
+The portable parser targets unencrypted PDFs. It reads a subset of Identity-H
+ToUnicode maps, including BMP ligatures and contiguous ranges. It does not
+support incremental cross-reference streams, predictors, full font mapping,
+OCR generation or PDF-to-IPF conversion. The [Linux renderer](linux/pages.c)
+uses Cairo with substitute fonts and CID widths for positioned text. Text extraction
 can miss text or lose spacing, especially with custom fonts and complex
 layouts. The portable parser limits files to 1 GiB and individual page content
 streams to 8 MiB before and after decompression.

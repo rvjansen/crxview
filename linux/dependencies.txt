@@ -1,0 +1,15 @@
+build-essential
+clang
+cmake
+dbus-x11
+file
+libedit-dev
+libgtk-4-dev
+libssl-dev
+llvm-dev
+ninja-build
+python3
+re2c
+xauth
+xvfb
+zlib1g-dev
