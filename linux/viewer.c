@@ -13,6 +13,7 @@ static gboolean pdf;
 static char *filename_open;
 static GtkWidget *controls, *prev_page, *next_page, *smaller, *larger;
 static GtkLabel *position;
+static GtkToggleButton *dark;
 static GtkPicture *picture;
 static int zoom = 100;
 
@@ -114,16 +115,43 @@ static void resize_picture(void) {
     gtk_widget_set_size_request(GTK_WIDGET(picture), w, h);
 }
 
+/* Reflect lightness while keeping the hue of diagrams and annotations. */
+static GdkTexture *night_texture(GdkTexture *texture) {
+    int w = gdk_texture_get_width(texture), h = gdk_texture_get_height(texture);
+    gsize count = (gsize)w * h;
+    guint32 *pixels = g_new(guint32, count);
+    gdk_texture_download(texture, (guchar *)pixels, (gsize)w * 4);
+    for (gsize i = 0; i < count; i++) {
+        guint32 pixel = pixels[i];
+        int a = pixel >> 24, r = (pixel >> 16) & 255, g = (pixel >> 8) & 255, b = pixel & 255;
+        int shift = a - MAX(r, MAX(g, b)) - MIN(r, MIN(g, b));
+        pixels[i] = (pixel & 0xff000000) | ((r + shift) << 16) | ((g + shift) << 8) | (b + shift);
+    }
+    g_autoptr(GBytes) bytes = g_bytes_new_take(pixels, count * 4);
+    return gdk_memory_texture_new(w, h, GDK_MEMORY_DEFAULT, bytes, (gsize)w * 4);
+}
+
+static void toggle_dark(GtkToggleButton *button, gpointer data) {
+    (void)data;
+    (void)button;
+    if (picture) {
+        GdkTexture *image = GDK_TEXTURE(gtk_picture_get_paintable(picture));
+        g_autoptr(GdkTexture) changed = night_texture(image);
+        gtk_picture_set_paintable(picture, GDK_PAINTABLE(changed));
+    }
+}
+
 static void render_page(int index, const inf_page *p) {
-    g_autofree char *number = g_strdup_printf("%d / %d", index + 1, page_count());
-    gtk_label_set_text(position, number);
-    gtk_widget_set_sensitive(prev_page, index > 0);
-    gtk_widget_set_sensitive(next_page, index + 1 < page_count());
     gtk_widget_set_sensitive(smaller, zoom > 50);
     gtk_widget_set_sensitive(larger, zoom < 300);
     GdkTexture *texture = pdf ? pdf_texture(p, filename_open, MAX(1600, picture_width() * 2))
                               : djvu_texture(book, index);
     if (texture) {
+        if (gtk_toggle_button_get_active(dark)) {
+            GdkTexture *changed = night_texture(texture);
+            g_object_unref(texture);
+            texture = changed;
+        }
         picture = GTK_PICTURE(gtk_picture_new_for_paintable(GDK_PAINTABLE(texture)));
         g_object_unref(texture);
         gtk_widget_set_halign(GTK_WIDGET(picture), GTK_ALIGN_CENTER);
@@ -154,18 +182,16 @@ static void navigate(int index, gboolean remember) {
     if (remember && current >= 0 && current != index)
         g_array_append_val(history, current);
     current = index;
-    if (markdown || pdf || inf_is_djvu(book)) {
-        GtkListBoxRow *match = NULL;
-        for (int i = 0; ; i++) {
-            GtkListBoxRow *row = gtk_list_box_get_row_at_index(topics, i);
-            if (!row) break;
-            if (GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), "topic")) == index) {
-                match = row;
-                break;
-            }
-        }
-        gtk_list_box_select_row(topics, match);
+    g_autofree char *number = g_strdup_printf("%d / %d", index + 1, page_count());
+    gtk_label_set_text(position, number);
+    gtk_widget_set_sensitive(prev_page, index > 0);
+    gtk_widget_set_sensitive(next_page, index + 1 < page_count());
+    GtkListBoxRow *match = gtk_list_box_get_row_at_index(topics, 0);
+    for (int i = 1; match; i++) {
+        if (GPOINTER_TO_INT(g_object_get_data(G_OBJECT(match), "topic")) == index) break;
+        match = gtk_list_box_get_row_at_index(topics, i);
     }
+    gtk_list_box_select_row(topics, match);
     gtk_widget_set_sensitive(back, history->len > 0);
     picture = NULL;
     GtkWidget *child;
@@ -285,7 +311,9 @@ static gboolean load_book(const char *filename) {
     book = next;
     if (inf_is_markdown(book)) markdown = markdown_open(book, filename, G_CALLBACK(follow));
     zoom = 100;
-    gtk_widget_set_visible(controls, pdf || inf_is_djvu(book));
+    gtk_widget_set_visible(controls, TRUE);
+    gtk_widget_set_visible(smaller, pdf || inf_is_djvu(book));
+    gtk_widget_set_visible(larger, pdf || inf_is_djvu(book));
     g_clear_pointer(&last_query, g_free);
     current = -1;
     g_array_set_size(history, 0);
@@ -325,10 +353,6 @@ static void choose(void) {
     gtk_file_dialog_open(dialog, window, NULL, chosen, NULL);
 }
 
-#ifdef CRXVIEW_TEST
-#include "check.h"
-#endif
-
 static void page_action(GtkButton *button, gpointer data) {
     (void)data;
     GtkWidget *source = GTK_WIDGET(button);
@@ -353,9 +377,28 @@ static GtkWidget *control(const char *icon, const char *tooltip) {
     return button;
 }
 
+static gboolean page_key(GtkEventControllerKey *keys, guint key, guint code,
+                         GdkModifierType modifiers, gpointer data) {
+    (void)keys;
+    (void)code;
+    (void)data;
+    if (!book || (modifiers & gtk_accelerator_get_default_mod_mask())) return FALSE;
+    if (key != GDK_KEY_Page_Down && key != GDK_KEY_Page_Up) return FALSE;
+    navigate(current + (key == GDK_KEY_Page_Down ? 1 : -1), TRUE);
+    return TRUE;
+}
+
+#ifdef CRXVIEW_TEST
+#include "check.h"
+#endif
+
 static void activate(GtkApplication *app, gpointer data) {
     (void)data;
     window = GTK_WINDOW(gtk_application_window_new(app));
+    GtkEventController *keys = gtk_event_controller_key_new();
+    gtk_event_controller_set_propagation_phase(keys, GTK_PHASE_CAPTURE);
+    g_signal_connect(keys, "key-pressed", G_CALLBACK(page_key), NULL);
+    gtk_widget_add_controller(GTK_WIDGET(window), keys);
     gtk_window_set_default_size(window, 1024, 720);
     gtk_window_set_title(window, "crxview");
     GtkWidget *header = gtk_header_bar_new();
@@ -369,13 +412,19 @@ static void activate(GtkApplication *app, gpointer data) {
     gtk_header_bar_pack_start(GTK_HEADER_BAR(header), back);
     g_signal_connect(back, "clicked", G_CALLBACK(previous), NULL);
 
+    dark = GTK_TOGGLE_BUTTON(gtk_toggle_button_new_with_label("Dark Mode"));
+    g_object_bind_property(gtk_settings_get_default(), "gtk-application-prefer-dark-theme",
+                           dark, "active", G_BINDING_SYNC_CREATE | G_BINDING_BIDIRECTIONAL);
+    g_signal_connect(dark, "toggled", G_CALLBACK(toggle_dark), NULL);
+    gtk_header_bar_pack_end(GTK_HEADER_BAR(header), GTK_WIDGET(dark));
+
     controls = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     gtk_header_bar_pack_end(GTK_HEADER_BAR(header), controls);
     gtk_widget_set_visible(controls, FALSE);
-    prev_page = control("go-up-symbolic", "Previous page");
+    prev_page = control("go-up-symbolic", "Previous page (Page Up)");
     position = GTK_LABEL(gtk_label_new(NULL));
     gtk_box_append(GTK_BOX(controls), GTK_WIDGET(position));
-    next_page = control("go-down-symbolic", "Next page");
+    next_page = control("go-down-symbolic", "Next page (Page Down)");
     smaller = control("zoom-out-symbolic", "Zoom out");
     larger = control("zoom-in-symbolic", "Zoom in");
 
@@ -414,12 +463,24 @@ static void activate(GtkApplication *app, gpointer data) {
 #endif
 }
 
+static char *bundled_guide(void) {
+    g_autofree char *exe = g_file_read_link("/proc/self/exe", NULL);
+    if (!exe) return NULL;
+    g_autofree char *bin = g_path_get_dirname(exe);
+    g_autofree char *prefix = g_path_get_dirname(bin);
+    char *guide = g_build_filename(prefix, "share", "crxview", "README.inf", NULL);
+    if (g_file_test(guide, G_FILE_TEST_IS_REGULAR)) return guide;
+    g_free(guide);
+    return NULL;
+}
+
 int main(int argc, char **argv) {
     if (argc > 2) {
         g_printerr("Usage: crxview [FILE]\n");
         return 2;
     }
-    if (argc > 1) path = argv[argc - 1];
+    g_autofree char *guide = argc == 1 ? bundled_guide() : NULL;
+    path = argc > 1 ? argv[1] : guide;
     history = g_array_new(FALSE, FALSE, sizeof(int));
     GtkApplication *app = gtk_application_new("org.crexx.crxview", G_APPLICATION_NON_UNIQUE);
     g_signal_connect(app, "activate", G_CALLBACK(activate), NULL);

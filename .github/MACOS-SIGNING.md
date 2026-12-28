@@ -68,9 +68,9 @@ The job uploads an Actions artifact. It does not publish a release.
 | `ASC_ISSUER_ID` | Team API issuer UUID |
 
 4. Set the **repository variable** `MACOS_SIGN_RELEASES` to `true`.
-   Push a reviewed version tag and approve the environment deployment.
-   Only tag pushes run this job. Pull requests, branch pushes and manual
-   test builds continue to work without signing credentials.
+   Push a reviewed `v*` tag, then manually run the workflow for that tag
+   (for example, `gh workflow run build.yml --ref v0.4.0`).
+   Approve the environment deployment. Manual branch builds skip signing.
 
 If signing or notarization fails, the signed artifact is withheld. Inspect
 the Actions log for the submission ID and use `xcrun notarytool log` with

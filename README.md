@@ -30,13 +30,14 @@ The Windows ZIPs include .NET and the Windows App SDK. See the
 for choosing a build and handling Windows download warnings.
 
 The regular macOS packages use ad hoc signing. When release signing is enabled,
-version tags also build `crxview-macos-arm64-signed.zip` and
+manual runs on `v*` tags also build `crxview-macos-arm64-signed.zip` and
 `crxview-macos-x86_64-signed.zip` independently. Prefer the Developer ID signed
 and notarized package for your Mac when available. See [release signing](.github/MACOS-SIGNING.md). Each ZIP includes the guide (`README.inf`) and
 `rxipfc`, `inf2ipf`, `md2ipf` and `book2md` in the `bin` folder.
 
-The [workflow](.github/workflows/build.yml) runs on pull requests, pushes
-to `main`, tags beginning with `v` and manual runs. All four builds use the
+The [workflow](.github/workflows/build.yml) runs only on demand. In GitHub,
+choose **Actions → Build and package → Run workflow**. Select **Build only Linux packages**
+to build both Ubuntu architectures and skip Windows and macOS. All builds use the
 [same cREXX revision](crexx/revision.txt). CI caches the native toolchain by platform
 and revision. On a cache miss, macOS and Windows x64 try the exact SDK from
 the cREXX `dev-snapshot` release and verify its SHA-256 against GitHub's
@@ -44,7 +45,7 @@ asset digest. A mismatch fails the job. Missing or incomplete SDKs and
 Windows ARM64 use a source build. All jobs fetch the matching source for
 private headers and the license. Each job tests its build and
 compiles and exports the guide with the packaged tools before uploading.
-Version tags produce workflow artifacts without publishing a GitHub Release.
+Manual runs on version tags produce workflow artifacts without publishing a GitHub Release.
 
 ## Build with CMake
 
