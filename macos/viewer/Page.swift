@@ -43,6 +43,7 @@ private struct LinkedParagraph: NSViewRepresentable {
     func makeNSView(context: Context) -> NSTextView {
         let view = NSTextView()
         view.isEditable = false
+        view.isVerticallyResizable = false
         view.isSelectable = true
         view.drawsBackground = false
         view.textContainerInset = .zero
@@ -87,6 +88,10 @@ private struct LinkedParagraph: NSViewRepresentable {
         // linked line. Measure unwrapped text before sizing the scroll view.
         let width = fixed ? max(1, ceil(view.attributedString().size().width))
                           : proposed.isFinite ? max(1, proposed) : 600
+        // SwiftUI can probe several widths after layout. Keep the displayed
+        // text wrapping at the actual view width, not the last proposal.
+        let current = container.containerSize
+        defer { container.containerSize = current }
         container.containerSize = CGSize(width: width, height: CGFloat.greatestFiniteMagnitude)
         layout.ensureLayout(for: container)
         let bounds = layout.usedRect(for: container)
