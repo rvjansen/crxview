@@ -2,7 +2,7 @@ import Foundation
 
 // Check the path, not an open descriptor. Editors can rename the original
 // to a backup and create a new file, even on consecutive saves.
-struct MarkdownRevision: Equatable {
+struct MarkdownRevision: Equatable, Codable {
     let inode: ino_t
     let size: off_t
     let seconds: Int

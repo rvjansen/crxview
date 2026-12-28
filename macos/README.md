@@ -24,7 +24,9 @@ a local or iCloud folder. The library remembers folders and lists their
 immediate contents. Search by filename or title, click column headings to
 sort, and double-click a book to open it. Titles are read in the background
 for downloaded BOO, INF and HLP books. The list checks for changes every
-four seconds while open. Press Command-R to refresh immediately.
+four seconds while open. Titles are cached locally across folder switches
+and launches. Only new or changed books need to be opened for indexing.
+Press Command-R to refresh immediately.
 Forgetting a folder leaves its files untouched.
 
 Choose **Window → Detach Tab** (Shift-Command-D) or drag a tab out of the

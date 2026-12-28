@@ -44,6 +44,8 @@ struct BookLibrary: View {
                 }
                 Button("Add Folder…", action: choose)
                 Button {
+                    let forgotten = URL(fileURLWithPath: folder, isDirectory: true)
+                    Task { await index.forget(forgotten) }
                     folders.removeAll { $0 == folder }
                     UserDefaults.standard.set(folders, forKey: "libraryFolders")
                     folder = folders.first ?? ""
@@ -57,17 +59,19 @@ struct BookLibrary: View {
             Divider()
             Table(visible, selection: $selection, sortOrder: $order) {
                 TableColumn("Filename", value: \.name) { row in
-                    HStack {
+                    HStack(spacing: 4) {
                         if row.remote { Image(systemName: "icloud").help("Stored in iCloud") }
-                        Text(row.name).lineLimit(1).truncationMode(.middle)
+                        Text(row.name).lineLimit(1).truncationMode(.middle).help(row.name)
                     }
-                }.width(min: 140, ideal: 200)
+                }.width(min: 120, ideal: 128, max: 132)
                 TableColumn("Title", value: \.title) { row in
                     Text(row.title).lineLimit(1).help(row.title)
-                }
+                }.width(min: 200, ideal: 200, max: .infinity)
                 TableColumn("Modified", value: \.modified) { row in
                     Text(row.modified.formatted(date: .numeric, time: .standard))
-                }.width(min: 175, ideal: 195)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }.width(min: 155, ideal: 160, max: 165)
             }
             .contextMenu(forSelectionType: URL.self) { ids in
                 if let url = ids.first {
@@ -122,18 +126,17 @@ struct BookLibrary: View {
         }
         .task(id: files) {
             let snapshot = files
-            let previous = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
-            rows = snapshot.map { file in
-                guard let old = previous[file.id], old.revision == file.revision,
-                      old.remote == file.remote else { return file }
-                return old
-            }
-            loading = true
-            for (i, file) in snapshot.enumerated() {
-                let entry = await index.titled(file)
-                guard !Task.isCancelled else { return }
+            let batch = await index.cached(snapshot)
+            guard !Task.isCancelled else { return }
+            rows = batch.rows
+            loading = !batch.pending.isEmpty
+            for i in batch.pending {
+                let entry = await index.titled(snapshot[i])
+                guard !Task.isCancelled else { break }
                 if rows[i] != entry { rows[i] = entry }
             }
+            await index.save()
+            guard !Task.isCancelled else { return }
             loading = false
         }
     }
