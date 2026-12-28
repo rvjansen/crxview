@@ -95,7 +95,16 @@ import Foundation
             var destinations = [Int]()
             for topic in book.topics {
                 for block in try book.blocks(topic) {
-                    if let image = block.image { images.insert(image) }
+                    if let image = block.image {
+                        if block.imageFit {
+                            // Exercise the uncached FittedArtwork path on a worker thread.
+                            let width = try await Task.detached {
+                                try book.bitmap(at: image).width
+                            }.value
+                            precondition(width > 0)
+                        }
+                        images.insert(image)
+                    }
                     for link in block.links {
                         precondition(book.topics.indices.contains(link.target))
                         precondition(link.range.upperBound <= block.text.utf8.count)

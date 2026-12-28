@@ -24,7 +24,7 @@ macos/build/inf-example: macos/viewer/Example.swift macos/build/libinf.dylib
 
 .PHONY: rxipfc rxipfc-check
 rxipfc: $(BUILD)/bin/rxipfc
-$(BUILD)/bin/rxipfc: crexx/compiler/rxipfc.crexx Makefile
+$(BUILD)/bin/rxipfc: crexx/compiler/rxipfc.crexx Makefile $(CREXX_SDK) $(CREXX_BIN)/classlib.rxbin
 	mkdir -p $(BUILD)/compiler $(BUILD)/bin
 	cp $< $(BUILD)/compiler/
 	cd $(BUILD)/compiler && rxc rxipfc && rxas rxipfc

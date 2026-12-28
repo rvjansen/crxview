@@ -4,12 +4,12 @@ MODULES = inf_reader markdown_reader boo_reader inf_layout boo_layout djvu_reade
 PACKAGES = $(addprefix $(BUILD)/lib,$(addsuffix .a,$(MODULES)))
 $(BUILD)/libboo_layout.a: EXTRA_MODULES = "$(abspath $(CREXX_BIN))/classlib.rxbin"
 $(BUILD)/libboo_layout.a: $(CREXX_BIN)/classlib.rxbin
-$(PACKAGES): $(BUILD)/lib%.a: crexx/%.crexx
+$(PACKAGES): $(BUILD)/lib%.a: crexx/%.crexx $(CREXX_SDK)
 	mkdir -p $(BUILD)
 	cp $< $(BUILD)/
 	cd $(BUILD) && rxc $* && rxas $* && rxforge --emit-lib -o lib$*.a $*.rxbin $(EXTRA_MODULES)
 
-$(BUILD)/inf.o: crexx/inf.c crexx/inf.h crexx/project.h crexx/forge.mk crexx/engine.mk
+$(BUILD)/inf.o: crexx/inf.c crexx/inf.h crexx/project.h crexx/forge.mk crexx/engine.mk $(CREXX_SDK)
 	mkdir -p $(BUILD)
 	$(CC) -O2 -fPIC $(INCLUDES) -c $< -o $@
 
