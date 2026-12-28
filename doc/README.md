@@ -32,10 +32,11 @@ IBM's [OS/2 2.0 Information Presentation Facility Guide and Reference][guide]
 used by the PDF tests. The [OS/2 Museum PDF](https://www.os2museum.com/files/docs/os220tl/os2-2.0-ipf-1992.pdf)
 is a smaller ClearScan version with reconstructed fonts. Both use OCR.
 
-IBM also distributed this edition electronically. The [March 1994 OS/2
+Open the [original BookManager edition](ED1RBA00.BOO) in crxview for searchable
+text and internal links without OCR. The [March 1994 OS/2
 Collection catalog](https://bitsavers.org/bits/IBM/Softcopy_Collection_CD/SK2T-2176-00_OS2_Collection_199403/SK2T-2176-00_OS2_Collection_199403.pdf#search=ED1RBA00)
 lists the BookManager book as `ED1RBA00` under OS/2 2.0 Technical Library.
-Look for `BOOKS/ED1RBA00.BOO` on the CD. The Toolkit INF above is a later edition.
+The Toolkit INF above is a later edition.
 
 Run `make doc-pdf` from the repository root to fetch the Bitsavers copy
 as `doc/S10G-6262-00.pdf`.
