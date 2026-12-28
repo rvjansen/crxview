@@ -62,6 +62,8 @@ viewer: build/bin/rxipfc build/libinf.a ../README.ipf viewer/Reader.bmp $(IPFC_D
 	cp $(IPFC_DATA) "$(APP)/Resources/share/ipfc/"
 	build/bin/rxipfc --utf8 ../README.ipf "$(APP)/Resources/README.inf"
 	codesign --force --sign - "build/$(VIEWER).app"
+	# Replacing resources in place leaves the outer bundle timestamp stale.
+	touch "build/$(VIEWER).app"
 	ditto -c -k --keepParent "build/$(VIEWER).app" build/$(VIEWER).zip
 
 BOOKS = build/books/pos*.inf build/books/Sample.inf "$(APP)/Resources/README.inf"

@@ -9,6 +9,11 @@ or `make check` for the regression suite.
 
 ## Publications and windows
 
+If an installed release is already running, use `open -n macos/build/crxview.app`
+from the repository root to start the local build in its own process.
+Both copies share a bundle identifier, so opening a document in Finder
+can take you to the installed release.
+
 Open one or more files with Command-O, the folder button, or Finder.
 The first publication replaces the welcome guide. Further publications
 open as tabs in the same running app. Use the **Window** menu to select
