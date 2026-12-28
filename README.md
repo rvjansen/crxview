@@ -127,6 +127,12 @@ Make rules still need validation. The [Linux CMake build](linux/README.md)
 has passed the engine and viewer tests on Ubuntu 24.04 ARM64. The
 Windows rules assume a GNU-compatible toolchain with a POSIX shell.
 
+## Local macOS releases
+
+Run `make sign` to build and sign with Developer ID, then `make notarize` to
+submit the signed packages to Apple. Use `make release` for both steps in one
+command. The packages are in `build/packages/`. See [local Keychain setup](.github/MACOS-SIGNING.md#local-releases-on-a-mac).
+
 ## Build the viewer on macOS
 
 Use Xcode and the same cREXX build as the engine.

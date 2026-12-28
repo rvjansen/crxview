@@ -45,3 +45,8 @@ boo-check: macos/build/libinf.a
 	@test -n "$(BOO_DIR)" || (echo "Set BOO_DIR to a directory of BookManager books"; exit 1)
 	$(MAKE) -C macos build/boo-check
 	macos/build/boo-check "$(BOO_DIR)"
+
+# Local macOS releases use the current user's Keychain.
+.PHONY: sign notarize release
+sign notarize release:
+	CREXX_SRC="$(CREXX_SRC)" bash .github/scripts/sign-macos.sh $@

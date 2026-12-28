@@ -1,5 +1,39 @@
 # Optional Developer ID signing for macOS
 
+## Local releases on a Mac
+
+Run these targets at the repository root with the usual macOS build prerequisites.
+They build the viewer and its four tools as a ZIP for the current
+architecture under `build/packages/`. They use your local Keychain and leave GitHub
+credentials, tags and releases untouched.
+
+1. Run `security find-identity -v -p codesigning`. With one valid Developer ID
+   Application identity, selection is automatic. With several, set
+   `SIGN_IDENTITY` to the desired certificate's 40-character fingerprint.
+   The corresponding private key must be available on this Mac.
+2. Once per Mac, run `xcrun notarytool store-credentials crx-notary` interactively
+   and follow the prompts. You can use an Apple Account, team ID and app-specific
+   password. Both projects can use this profile. For an existing profile with
+   another name, set `NOTARY_PROFILE` to its name.
+3. Run `make release`. Distribute the resulting `-notarized` package files only
+   after the command succeeds. The notarized ZIP includes the stapled app. The command also runs a Gatekeeper assessment.
+
+For separate steps, use `make sign` to rebuild and write `-signed` packages with
+hardened runtime and a secure timestamp. Then run `make notarize` to verify and
+submit those packages without rebuilding. Only the notarization and release
+targets upload software to Apple. Timestamping also requires network access.
+
+```sh
+make sign
+make notarize NOTARY_PROFILE=crx-notary
+```
+
+For offline testing, `make sign SIGN_IDENTITY=-` creates separate `-adhoc`
+packages. These are for local testing only. No target falls back to ad hoc
+signing when a Developer ID is missing.
+
+## GitHub Actions
+
 The default ZIPs use ad hoc signing. Each optional signing job uses
 a fresh GitHub-hosted Mac to sign the tested app and four command-line
 tools with hardened runtime and secure timestamps. It submits the ZIP to
