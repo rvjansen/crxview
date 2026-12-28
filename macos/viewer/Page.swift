@@ -83,11 +83,14 @@ private struct LinkedParagraph: NSViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, nsView view: NSTextView, context: Context) -> CGSize? {
         guard let container = view.textContainer, let layout = view.layoutManager else { return nil }
         let proposed = proposal.width ?? 600
-        let width = fixed ? CGFloat.greatestFiniteMagnitude : proposed.isFinite ? max(1, proposed) : 600
+        // TextKit can include the entire line fragment in usedRect for a
+        // linked line. Measure unwrapped text before sizing the scroll view.
+        let width = fixed ? max(1, ceil(view.attributedString().size().width))
+                          : proposed.isFinite ? max(1, proposed) : 600
         container.containerSize = CGSize(width: width, height: CGFloat.greatestFiniteMagnitude)
         layout.ensureLayout(for: container)
         let bounds = layout.usedRect(for: container)
-        return CGSize(width: fixed ? ceil(bounds.width) : width, height: ceil(bounds.height))
+        return CGSize(width: width, height: ceil(bounds.height))
     }
 }
 #endif
@@ -191,7 +194,7 @@ struct Page: View {
         return value
     }
 
-    @ViewBuilder private func paragraph(_ block: Book.Block) -> some View {
+    @ViewBuilder func paragraph(_ block: Book.Block) -> some View {
 #if os(macOS)
         if !block.links.isEmpty {
             LinkedParagraph(value: styled(block), size: size, mono: mono, fixed: block.fixed)

@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Foundation
 
 @main struct Check {
@@ -45,9 +46,22 @@ import Foundation
         precondition(native.attribute(.link, at: offset, effectiveRange: nil) as? URL == url)
     }
 
+    @MainActor static func checkLinkedNotice() throws {
+        let book = try Book(url: URL(fileURLWithPath: "../doc/ED1RBA00.BOO"))
+        precondition(book.topics.count == 577 && book.topics[1].title == "Notices")
+        let blocks = try book.blocks(book.topics[1])
+        precondition(blocks.count == 1 && blocks[0].fixed && blocks[0].links.map(\.target) == [5])
+        let page = Page(book: book, index: 1, size: 16, mono: false, query: "")
+        let view = NSHostingView(rootView: page.paragraph(blocks[0]).fixedSize())
+        let font = NSFont.monospacedSystemFont(ofSize: 16, weight: .regular)
+        let width = (blocks[0].text as NSString).size(withAttributes: [.font: font]).width
+        precondition(abs(view.fittingSize.width - width) < 2, "Linked notice must fit its text")
+    }
+
     static func main() async throws {
         checkPageSwipes()
         checkListMarkers()
+        try checkLinkedNotice()
         try await checkLibrary()
         let tree = Chapters(levels: [1, 2, 4, 2, 1, 2])
         precondition(tree.branches == [0, 1, 4])
