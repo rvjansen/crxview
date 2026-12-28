@@ -2,6 +2,9 @@ static void check_markdown(void) {
     load_book(MARKDOWN_FIXTURE);
     g_assert_nonnull(markdown);
     g_assert_cmpint(page_count(), ==, 4);
+    g_signal_emit_by_name(next_page, "clicked");
+    g_assert_cmpint(current, ==, 1);
+    previous();
     GtkWidget *body = gtk_widget_get_next_sibling(gtk_widget_get_first_child(GTK_WIDGET(page)));
     const char *markup = gtk_label_get_label(GTK_LABEL(body));
     g_assert_nonnull(strstr(markup, "<b>bold text</b>"));
@@ -40,7 +43,7 @@ static GdkTexture *shown_texture(void) {
 }
 
 static void check_pages(void) {
-    g_autofree char *dir = g_path_get_dirname(path);
+    const char *dir = FIXTURE_DIR;
     g_autofree char *vector = g_build_filename(dir, "vector.pdf", NULL);
     load_book(vector);
     g_assert_true(pdf);
@@ -56,6 +59,14 @@ static void check_pages(void) {
     gdk_texture_download(image, (guchar *)pixels, w * 4);
     /* The vector fixture paints a red rectangle at PDF point (100, 60). */
     g_assert_cmphex(pixels[(h * 85 / 100) * w + w / 3], ==, 0xffff0000);
+    guint32 paper = pixels[0];
+    gtk_toggle_button_set_active(dark, TRUE);
+    gdk_texture_download(shown_texture(), (guchar *)pixels, w * 4);
+    g_assert_cmphex(pixels[0], ==, paper ^ 0x00ffffff);
+    g_assert_cmphex(pixels[(h * 85 / 100) * w + w / 3], ==, 0xffff0000);
+    gtk_toggle_button_set_active(dark, FALSE);
+    gdk_texture_download(shown_texture(), (guchar *)pixels, w * 4);
+    g_assert_cmphex(pixels[0], ==, paper);
     g_signal_emit_by_name(larger, "clicked");
     g_assert_cmpint(zoom, ==, 125);
     previous();
@@ -93,12 +104,19 @@ static void check_pages(void) {
     g_assert_true(GTK_IS_EXPANDER(gtk_widget_get_last_child(GTK_WIDGET(page))));
     load_book(path);
     g_assert_null(picture);
-    g_assert_false(gtk_widget_get_visible(controls));
+    g_assert_true(gtk_widget_get_visible(controls));
+    g_assert_false(gtk_widget_get_visible(larger));
 }
 
 static gboolean check_viewer(gpointer data) {
     (void)data;
     g_assert_nonnull(book);
+    gtk_toggle_button_set_active(dark, FALSE);
+    g_assert_true(gtk_widget_get_visible(controls));
+    g_assert_false(gtk_widget_get_sensitive(prev_page));
+    g_signal_emit_by_name(next_page, "clicked");
+    g_assert_cmpint(current, ==, 1);
+    g_assert_true(page_key(NULL, GDK_KEY_Page_Up, 0, 0, NULL));
     g_assert_cmpint(current, ==, 0);
     g_assert_nonnull(gtk_list_box_get_row_at_index(topics, 1));
     GtkWidget *child = gtk_widget_get_first_child(GTK_WIDGET(page));
