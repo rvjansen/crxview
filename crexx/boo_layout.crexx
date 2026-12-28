@@ -67,6 +67,9 @@ do t = 1 to topics
   text = ''
   spans = ''
   fixed = cover
+  possibleColumns = 0
+  margin = 0
+  justified = 0
   grid = 0
   prose = 1
   bytes = 0
@@ -105,6 +108,7 @@ do t = 1 to topics
        scrollbar. Keep box drawing together until a real paragraph break. */
     if line == '' | (bytes > 4096 & grid = 0 & literalLines = 0) | (literalLines & bytes > 65536) then do
       if text \== '' then do
+        if possibleColumns & justified = 0 then fixed = 1
         if prose & fixed = 0 then rc = emitProse(text,spans)
         else do
           say 'B'||fixed||' 0' changestr(nl,text,nl||'>')
@@ -113,6 +117,9 @@ do t = 1 to topics
       end
       text = ''
       spans = ''
+      possibleColumns = 0
+      margin = 0
+      justified = 0
       fixed = cover | literalLines
       grid = 0
       prose = 1
@@ -196,19 +203,35 @@ do t = 1 to topics
     bytes = bytes+sizeRow
     if pos(tab,row) > 0 then fixed = 1
     if flow = 0 & rightColumn = 0 & bullet = 0 & fixed = 0 then do
-      /* Justification can widen a sentence break to three spaces.
-         Keep longer gaps and gaps between fields as column evidence. */
+      /* Older books omit FLOW. Look for consecutive word-rich lines
+         filled to the same margin, with padding spread across words.
+         Defer ambiguous gaps until the paragraph has been read. */
+      if length(body) >= 50 & words(body) >= 7 then do
+        if margin = length(row) then do
+          firstGap = pos('  ',body)
+          if firstGap > 0 then do
+            if pos('  ',body,firstGap+4) > 0 then justified = 1
+          end
+        end
+        margin = length(row)
+      end
+      else margin = 0
       gap = pos('   ',body)
       do while gap > 0
-        if gap = 1 | substr(body,gap+3,1) == ' ' then do
+        sentence = pos(substr(body,gap-1,1),'.?!') > 0
+        /* A two-space sentence break can stretch to twice the
+           three-column word spacing. Keep wider gaps as columns. */
+        afterGap = gap+3
+        do while afterGap <= length(body)
+          if substr(body,afterGap,1) \== ' ' then leave
+          afterGap = afterGap+1
+        end
+        if afterGap-gap > 3+3*sentence then do
           fixed = 1
           leave
         end
-        if pos(substr(body,gap-1,1),'.?!') = 0 then do
-          fixed = 1
-          leave
-        end
-        gap = pos('   ',body,gap+3)
+        if sentence = 0 | afterGap-gap > 3 then possibleColumns = 1
+        gap = pos('   ',body,afterGap)
       end
     end
     if example > 0 & example >= ((sizeRow-length(row)+length(body))*3)/4 then fixed = 1

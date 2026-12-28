@@ -29,6 +29,11 @@ def book(first, heading, repeat=False, corrupt=False, numbered=False):
              " : Next   line.", "cz OFF XMP", " .   code   example", "cz OFF EXMP"]
     if numbered:
         words.extend(["ctopicn 2", "ctopicn 3"])
+    # Older books such as EB5TBA00 justify prose without FLOW directives.
+    paragraph = len(words)
+    words.extend(["   This paragraph has been filled to a common right margin.",
+                  "   Words  are   spaced  apart.    Here  is  another   line.",
+                  "   The last line is short.", "   Name   Value"])
     entries = [field(pack(">H", i) + field(word.encode("cp500")))
                for i, word in enumerate(words)]
     runs = b"".join(entries)
@@ -44,7 +49,8 @@ def book(first, heading, repeat=False, corrupt=False, numbered=False):
 
     records = record(0) + record(1) * (first - 2) + record(2, 3, 4, None, 8)
     records += record(5, 6, 13, 9, 10, 23, None, 11, 12, None, 14, 17, 15, None, 16,
-                      18, 19, 20, 21, 22, 7, None, 24, 25, 26)
+                      18, 19, 20, 21, 22, 7, None, 24, 25, 26, paragraph, paragraph + 1,
+                      paragraph + 2, None, paragraph + 3)
     header = bytearray(4096)
     header[16:20] = " 1.2".encode("cp500")
     for offset, value in [(22, 3), (40, 2), (44, len(words)), (46, 1),
@@ -69,6 +75,8 @@ with tempfile.TemporaryDirectory() as work:
         assert sections[5] == "\n    341I First\n   1018I Second\n", text
         assert "Last paragraph" in sections[6], text
         assert sections[7] == "\n .   code   example\n", text
+        assert "margin. Words are spaced apart. Here is another line. The last line is short." in sections[8], text
+        assert sections[9] == "\n   Name   Value\n", text
         assert "End" in text and "Last paragraph" in text and "cmetadata" not in text, text
 
     # AM0F1002 repeats the final dictionary run with the same starting key.
