@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 @main struct Check {
@@ -32,8 +33,21 @@ import Foundation
         precondition(diagonal.move(x: 50, y: 45) == .pass)
     }
 
+    static func checkListMarkers() {
+        var input = AttributedString(" \u{7} First\n  -Second\n•Third\n1. Fourth\n-42\nplain-text")
+        let url = URL(string: "inf-topic:///2")!
+        input[input.range(of: "Second")!].link = url
+        let result = Page.spaceListMarkers(input)
+        precondition(String(result.characters) == " •\u{2002}First\n  -\u{2002}Second\n•\u{2002}Third\n1.\u{2002}Fourth\n-42\nplain-text")
+        precondition(result[result.range(of: "Second")!].link == url)
+        let native = NSAttributedString(result)
+        let offset = (native.string as NSString).range(of: "Second").location
+        precondition(native.attribute(.link, at: offset, effectiveRange: nil) as? URL == url)
+    }
+
     static func main() async throws {
         checkPageSwipes()
+        checkListMarkers()
         try await checkLibrary()
         let tree = Chapters(levels: [1, 2, 4, 2, 1, 2])
         precondition(tree.branches == [0, 1, 4])

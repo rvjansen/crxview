@@ -15,12 +15,112 @@ struct PageNavigation {
     }
 }
 
+#if os(macOS)
+// TextKit tracks the actual link glyphs, including links wrapped across lines.
+private struct LinkedParagraph: NSViewRepresentable {
+    enum Traits: AttributedStringKey {
+        typealias Value = Int
+        static let name = "crxview.fontTraits"
+    }
+
+    let value: AttributedString
+    let size: CGFloat
+    let mono: Bool
+    let fixed: Bool
+    @Environment(\.openURL) private var openURL
+
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var open: OpenURLAction?
+        func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
+            guard let url = link as? URL else { return false }
+            open?(url)
+            return true
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSTextView {
+        let view = NSTextView()
+        view.isEditable = false
+        view.isSelectable = true
+        view.drawsBackground = false
+        view.textContainerInset = .zero
+        view.textContainer?.lineFragmentPadding = 0
+        view.linkTextAttributes = [.cursor: NSCursor.pointingHand, .foregroundColor: NSColor.linkColor,
+                                   .underlineStyle: NSUnderlineStyle.single.rawValue]
+        view.delegate = context.coordinator
+        return view
+    }
+
+    func updateNSView(_ view: NSTextView, context: Context) {
+        context.coordinator.open = openURL
+        let text = NSMutableAttributedString(attributedString: NSAttributedString(value))
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = mono || fixed ? 0 : 5
+        let base: NSFont = mono || fixed ? .monospacedSystemFont(ofSize: size, weight: .regular)
+                                        : .systemFont(ofSize: size)
+        let range = NSRange(location: 0, length: text.length)
+        text.addAttributes([.paragraphStyle: paragraph, .foregroundColor: NSColor.labelColor,
+                            .font: base], range: range)
+        for run in value.runs {
+            guard let traits = run[Traits.self] else { continue }
+            let scale: CGFloat = traits & INF_LARGE != 0 ? 1.35 : traits & INF_HEADING != 0 ? 1.15 : 1
+            let weight: NSFont.Weight = traits & INF_BOLD != 0 ? .bold : scale > 1 ? .semibold : .regular
+            var font = mono || traits & INF_MONO != 0
+                ? NSFont.monospacedSystemFont(ofSize: size * scale, weight: weight)
+                : NSFont.systemFont(ofSize: size * scale, weight: weight)
+            if traits & INF_ITALIC != 0 { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
+            let span = NSRange(run.range, in: value)
+            text.addAttribute(.font, value: font, range: span)
+            if traits & INF_UNDERLINE != 0 {
+                text.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: span)
+            }
+        }
+        if view.textStorage?.isEqual(to: text) != true { view.textStorage?.setAttributedString(text) }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView view: NSTextView, context: Context) -> CGSize? {
+        guard let container = view.textContainer, let layout = view.layoutManager else { return nil }
+        let proposed = proposal.width ?? 600
+        let width = fixed ? CGFloat.greatestFiniteMagnitude : proposed.isFinite ? max(1, proposed) : 600
+        container.containerSize = CGSize(width: width, height: CGFloat.greatestFiniteMagnitude)
+        layout.ensureLayout(for: container)
+        let bounds = layout.usedRect(for: container)
+        return CGSize(width: fixed ? ceil(bounds.width) : width, height: ceil(bounds.height))
+    }
+}
+#endif
+
 struct Page: View {
     let book: Book
     let index: Int
     let size: CGFloat
     let mono: Bool
     let query: String
+
+    // Apply after styling so UTF-8 link, font and search offsets stay valid.
+    static func spaceListMarkers(_ source: AttributedString) -> AttributedString {
+        let text = String(source.characters)
+        let matches = listMarker.matches(in: text, range: NSRange(text.startIndex..., in: text))
+        guard !matches.isEmpty else { return source }
+        var result = AttributedString()
+        var start = source.startIndex
+        for match in matches {
+            guard let range = Range(match.range(at: 1), in: text),
+                  let a = AttributedString.Index(range.lowerBound, within: source),
+                  let b = AttributedString.Index(range.upperBound, within: source) else { continue }
+            result.append(AttributedString(source[start..<a]))
+            let marker = text[range].prefix { $0 != " " }
+            result.append(AttributedString((marker == "\u{7}" ? "•" : String(marker)) + "\u{2002}"))
+            start = b
+        }
+        result.append(AttributedString(source[start...]))
+        return result
+    }
+
+    private static let listMarker = try! NSRegularExpression(
+        pattern: #"(?m)^[ \t]*([\x07•●▪◦] *|(?:-+|[–—]|\d+[.)]|[a-zA-Z]\)) +|[-–—](?=\p{L}))(?=\S)"#)
 
     private func styled(_ block: Book.Block) -> AttributedString {
         let text = block.text
@@ -33,6 +133,12 @@ struct Page: View {
             let range = a..<b
             if span.traits & INF_UNDERLINE != 0 { value[range].underlineStyle = .single }
             guard !block.fixed else { continue }
+#if os(macOS)
+            if !block.links.isEmpty {
+                value[range][LinkedParagraph.Traits.self] = span.traits
+                continue
+            }
+#endif
             let design: Font.Design = mono ? .monospaced : .default
             var font = Font.system(size: size, design: design)
             if span.traits & (INF_HEADING | INF_LARGE) != 0 {
@@ -60,6 +166,9 @@ struct Page: View {
                 if let a = AttributedString.Index(match.lowerBound, within: value),
                    let b = AttributedString.Index(match.upperBound, within: value) {
                     value[a..<b].backgroundColor = Color.yellow.opacity(0.35)
+#if os(macOS)
+                    value[a..<b].appKit.backgroundColor = NSColor.yellow.withAlphaComponent(0.35)
+#endif
                 }
                 cursor = match.upperBound
             }
@@ -76,7 +185,22 @@ struct Page: View {
             }
             return paragraph
         }
+        if !block.fixed && !book.isBookManager && !book.isDjVu {
+            return Self.spaceListMarkers(value)
+        }
         return value
+    }
+
+    @ViewBuilder private func paragraph(_ block: Book.Block) -> some View {
+#if os(macOS)
+        if !block.links.isEmpty {
+            LinkedParagraph(value: styled(block), size: size, mono: mono, fixed: block.fixed)
+        } else {
+            Text(styled(block))
+        }
+#else
+        Text(styled(block))
+#endif
     }
 
     var body: some View {
@@ -97,7 +221,7 @@ struct Page: View {
                             }
                         } else if block.fixed {
                             ScrollView(.horizontal) {
-                                Text(styled(block))
+                                paragraph(block)
                                     .font(.custom("Menlo-Regular", fixedSize: size))
                                     .kerning(0)
                                     .fixedSize(horizontal: true, vertical: true)
@@ -105,7 +229,7 @@ struct Page: View {
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         } else {
-                            Text(styled(block))
+                            paragraph(block)
                                 .font(.system(size: size, design: mono ? .monospaced : .default))
                                 .lineSpacing(mono ? 0 : 5)
                         }
