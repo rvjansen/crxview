@@ -39,7 +39,14 @@ package: check
 build/ipfcdump: $(wildcard ipfcdump/*.c) ipfcdump/ipfcdump.h
 	mkdir -p build
 	/usr/bin/clang -include stdlib.h -include wchar.h '-Dmin(a,b)=((a)<(b)?(a):(b))' -Wno-format ipfcdump/*.c -o $@
-SWIFT = MACOSX_DEPLOYMENT_TARGET=13.0 /usr/bin/swiftc -module-cache-path build/modules
+# Standalone Command Line Tools can lack the SwiftUI @State macro plugin.
+ifeq ($(shell xcode-select -p),/Library/Developer/CommandLineTools)
+ifneq ($(wildcard /Applications/Xcode.app/Contents/Developer),)
+DEVELOPER_DIR ?= /Applications/Xcode.app/Contents/Developer
+SWIFT_ENV = env -u SDKROOT DEVELOPER_DIR="$(DEVELOPER_DIR)"
+endif
+endif
+SWIFT = $(SWIFT_ENV) MACOSX_DEPLOYMENT_TARGET=13.0 /usr/bin/xcrun --sdk macosx swiftc -module-cache-path build/modules
 VIEWER = crxview
 IPFC_DATA = $(wildcard helper/*.nls helper/enti*.txt)
 include ../crexx/forge.mk
