@@ -32,7 +32,10 @@ page = word(a[1],3)
 if page == '850' | page == '437' then do
   map = 'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤ÁÂÀ©╣║╗╝¢¥┐└┴┬├─┼ãÃ╚╔╩╦╠═╬¤ðÐÊËÈıÍÎÏ┘┌█▄¦Ì▀ÓßÔÒõÕµþÞÚÛÙýÝ¯´­±‗¾¶§÷¸°¨·¹³²■ '
   if page == '437' then map = 'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ '
-  highBytes = ''
+  /* DOS text mode draws these control bytes as one-cell triangles.
+     Leaving them as controls collapses the rails that follow them. */
+  map = '►◄▲▼'||map
+  highBytes = d2c(16)||d2c(17)||d2c(30)||d2c(31)
   do byte = 128 to 255
     highBytes = highBytes||d2c(byte)
   end
@@ -56,6 +59,7 @@ do t = 1 to topics
   if title == '' then title = 'Topic '||t
   say 'T'||word(descriptor,1)||' '||word(descriptor,2)||' '||changestr(nl,title,' ')
   fixed = 0
+  lineMode = 0
   pending = 0
   target = -1
   linkStart = 0
@@ -65,7 +69,7 @@ do t = 1 to topics
   /* A final synthetic flush closes the last block of each topic. */
   do j = 3 to words(descriptor)+1
     spacing = 1
-    events = '-13 '
+    events = '-15 '
     if j <= words(descriptor) then events = a[cellBase+word(descriptor,j)]
     p = 1
     do while p <= length(events)
@@ -115,7 +119,9 @@ do t = 1 to topics
         when op = -5 then do
           if pending then text = text||' '
           text = text||' '
-          pending = 0
+          /* In :lines an explicit blank is a token. Automatic spacing
+             can add another blank before the following token. */
+          pending = lineMode*spacing*(1-fixed)
         end
         when op = -7 then do
           target = operand
@@ -127,13 +133,17 @@ do t = 1 to topics
           prefix = length(text)-length(clean)
           clean = strip(clean,'T',nl)
           if clean \== '' then do
-            say 'B'||fixed||' 0 '||changestr(nl,clean,nl||'>')
+            grid = fixed
+            if lineMode & (pos('─',clean) > 0 | pos('│',clean) > 0) then grid = 1
+            say 'B'||grid||' 0 '||changestr(nl,clean,nl||'>')
             do link = 1 to count
               low = max(0,starts[link]-prefix)
               high = min(length(clean),ends[link]-prefix)
               if high > low then say 'L'||links[link]||' '||low||' '||(high-low)
             end
           end
+          if op = -13 then lineMode = 1
+          if op = -14 then lineMode = 0
           if op = -9 then fixed = 1
           if op = -10 then fixed = 0
           if op = -11 | op = -12 then say 'M'||operand||' '||(op = -12)

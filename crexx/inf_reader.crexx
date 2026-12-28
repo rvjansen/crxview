@@ -124,6 +124,8 @@ do ci = 0 to cells-1
         when k = 8 | k = 24 then say -6
         when k = 11 then say -9
         when k = 12 then say -10
+        when k = 26 then say -13
+        when k = 27 then say -14
         when k = 14 then do
           if size < 7 then return 1
           say imageOp(octet(h,p+2)) u32(h,p+3)

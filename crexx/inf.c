@@ -229,7 +229,7 @@ static int index_book(inf_book *b) {
         b->cells[i] = p;
         while (p < b->count && r[p]) {
             int64_t op = r[p++];
-            if (op < -12 || op > r[4]) return INF_INVALID;
+            if (op < -14 || op > r[4]) return INF_INVALID;
             if (op == -7 || op == -8 || op == -11 || op == -12) p++;
         }
         if (p >= b->count) return INF_INVALID;

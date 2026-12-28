@@ -139,3 +139,39 @@ with tempfile.TemporaryDirectory() as work:
     assert "[Image&colon. Outside]" in raw and "[Image&colon. Web]" in raw
     assert "absent.ipf" in compile_project(project)
 print("Verified Markdown to IPF projects, links, artwork, escaping and recompilation.")
+
+with tempfile.TemporaryDirectory() as work:
+    root = Path(work)
+    # IBM IPFC compresses runs of blanks in :lines using explicit space
+    # tokens plus automatic spacing. Substitute two such tokens for A B.
+    grid = root / "grid.ipf"
+    grid.write_text(""":userdoc.
+:title.Grid
+:h1.Grid
+:lines.
+─ A B ─
+:elines.
+:p.After
+:euserdoc.
+""", encoding="utf-8")
+    diagram = grid.with_suffix(".inf")
+    subprocess.run([tools / "rxipfc", "--utf8", grid, diagram], check=True)
+    raw = bytearray(diagram.read_bytes())
+    start = raw.index(bytes.fromhex("ff031a01fc")) + 5
+    assert raw[start] == raw[start + 3] and raw[start + 4] == 0xfd
+    raw[start + 1:start + 3] = bytes.fromhex("fefe")
+    diagram.write_bytes(raw)
+    result = subprocess.check_output([export, diagram, "-"], encoding="utf-8")
+    assert "```\n─     ─\n```\n\nAfter" in result, result
+
+    # DOS triangle glyphs occupy a column even though their byte values
+    # are control characters in Unicode.
+    grid.write_text(":userdoc.\n:title.Grid\n:h1.Grid\n:xmp.\n"
+                    "─ABCD─\n:exmp.\n:euserdoc.\n", encoding="utf-8")
+    for profile in ("en_US437", "en_US"):
+        subprocess.run([tools / "rxipfc", "-l", profile, grid, diagram], check=True)
+        raw = diagram.read_bytes()
+        assert raw.count(b"ABCD") == 1
+        diagram.write_bytes(raw.replace(b"ABCD", bytes.fromhex("10111e1f")))
+        result = subprocess.check_output([export, diagram, "-"], encoding="utf-8")
+        assert "─►◄▲▼─" in result, result
