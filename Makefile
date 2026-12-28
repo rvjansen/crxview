@@ -1,13 +1,22 @@
-.PHONY: all viewer viewer-check check clean install package doc-pdf crexx-viewer crexx-check
+.PHONY: all viewer viewer-check check clean install package crexx-viewer crexx-check
 all viewer viewer-check install package: macos/build/libinf.a rxipfc
 	$(MAKE) -C macos $@
-clean doc-pdf:
+clean:
 	$(MAKE) -C macos $@
 crexx-viewer: viewer
 crexx-check: viewer-check
 check: rxipfc-check
 	$(MAKE) -C macos build/ipfcdump
 	cd macos && sh test/check.sh
+
+.PHONY: doc-pdf
+doc-pdf: doc/S10G-6262-00.pdf
+
+doc/S10G-6262-00.pdf:
+	@set -e; temp=$$(mktemp doc/.manual.XXXXXX); trap 'rm -f "$$temp"' EXIT; \
+	curl -fLSs '$(shell sed -n 's/^\[guide\]: //p' doc/README.md)' -o "$$temp"; \
+	test "$$(head -c 5 "$$temp")" = '%PDF-'; \
+	mv "$$temp" "$@"
 
 include crexx/forge.mk
 include crexx/engine.mk

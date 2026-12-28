@@ -35,7 +35,7 @@ make boo-check BOO_DIR="/path/to/books"
 :p.Try searching for "Displaying Text and Graphics" in the included IBM guide.
 :xmp.
 open -a "$PWD/macos/build/crxview.app" \
-  macos/doc/Information_Presentation_Facility_Guide_and_Reference_199203.pdf
+  doc/Information_Presentation_Facility_Guide_and_Reference_199203.pdf
 :exmp.
 :p.:link reftype=hd res=4.Read DjVu scans and OCR text:elink.
 :h2 res=4.DjVu scans and OCR text

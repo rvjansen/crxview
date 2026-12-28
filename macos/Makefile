@@ -84,13 +84,8 @@ build/compare: viewer/Book.swift viewer/Bitmap.swift test/RawBook.swift test/Rou
 	$(SWIFT) $(VIEWER_FLAGS) -O $(filter %.swift,$^) -o $@
 
 .PHONY: doc-pdf
-doc-pdf: doc/S10G-6262-00.pdf
-
-doc/S10G-6262-00.pdf:
-	@set -e; temp=$$(mktemp doc/.manual.XXXXXX); trap 'rm -f "$$temp"' EXIT; \
-	curl -fLSs '$(shell sed -n 's/^\[guide\]: //p' doc/README.md)' -o "$$temp"; \
-	test "$$(head -c 5 "$$temp")" = '%PDF-'; \
-	mv "$$temp" "$@"
+doc-pdf:
+	$(MAKE) -C .. doc-pdf
 
 build/boo-check: viewer/Book.swift viewer/Bitmap.swift test/CheckBookManager.swift build/libinf.a
 	$(SWIFT) $(VIEWER_FLAGS) viewer/Book.swift viewer/Bitmap.swift test/CheckBookManager.swift -o $@
@@ -99,7 +94,7 @@ build/boo-check: viewer/Book.swift viewer/Bitmap.swift test/CheckBookManager.swi
 pdf-check: build/libinf.a
 	python3 ../crexx/pdf_fixture.py build
 	$(SWIFT) $(VIEWER_FLAGS) $(PAGE_VIEWS) viewer/PDFGraphics.swift test/CheckPDF.swift -o build/check-pdf
-	build/check-pdf build/pages.pdf build/vector.pdf build/xref.pdf doc/Information_Presentation_Facility_Guide_and_Reference_199203.pdf
+	build/check-pdf build/pages.pdf build/vector.pdf build/xref.pdf ../doc/Information_Presentation_Facility_Guide_and_Reference_199203.pdf
 
 .PHONY: djvu-check
 djvu-check: build/libinf.a

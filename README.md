@@ -299,11 +299,12 @@ setting affects only the display.
 
 ## Try the experimental PDF reader
 
-On macOS, build the viewer and open the included IBM guide.
+The [IBM OS/2 manuals](doc/README.md) include a searchable Toolkit INF book and
+a scanned PDF. On macOS, build the viewer and open the PDF with these commands.
 
 ```sh
 make
-open -a "$PWD/macos/build/crxview.app" "$PWD"/macos/doc/Information_Presentation_Facility_Guide_and_Reference_199203.pdf
+open -a "$PWD/macos/build/crxview.app" "$PWD"/doc/Information_Presentation_Facility_Guide_and_Reference_199203.pdf
 ```
 
 [The cREXX reader](crexx/pdf_reader.crexx) follows traditional cross-reference

@@ -92,7 +92,7 @@ in [AUTHORS](AUTHORS).
 **OpenAI Codex** developed the macOS port, the `crxview.app` reader
 and the `inf2ipf` decompiler in collaboration with the project maintainer.
 
-See [IBM OS/2 manuals](doc/README.md) for the IPF tag reference, compiler
+See [IBM OS/2 manuals](../doc/README.md) for the IPF tag reference, compiler
 options and Help Manager documentation.
 
 ## Export Markdown
