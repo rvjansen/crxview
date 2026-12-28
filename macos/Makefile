@@ -56,7 +56,7 @@ APP = build/$(VIEWER).app/Contents
 .PHONY: viewer viewer-check
 viewer: build/bin/rxipfc build/libinf.a ../README.ipf viewer/Reader.bmp $(IPFC_DATA)
 	mkdir -p "$(APP)/MacOS" "$(APP)/Resources/share/ipfc"
-	$(SWIFT) $(VIEWER_FLAGS) -O $(PAGE_VIEWS) viewer/PDFGraphics.swift viewer/Reader.swift -o "$(APP)/MacOS/$(VIEWER)"
+	$(SWIFT) $(VIEWER_FLAGS) -O $(PAGE_VIEWS) viewer/LibraryIndex.swift viewer/BookLibrary.swift viewer/PDFGraphics.swift viewer/Reader.swift -o "$(APP)/MacOS/$(VIEWER)"
 	cp viewer/Info.plist "$(APP)/"
 	cp viewer/INFReader.icns viewer/Credits.rtf COPYING AUTHORS "$(APP)/Resources/"
 	cp $(IPFC_DATA) "$(APP)/Resources/share/ipfc/"
@@ -66,7 +66,7 @@ viewer: build/bin/rxipfc build/libinf.a ../README.ipf viewer/Reader.bmp $(IPFC_D
 
 BOOKS = build/books/pos*.inf build/books/Sample.inf "$(APP)/Resources/README.inf"
 viewer-check: all
-	$(SWIFT) $(VIEWER_FLAGS) $(PAGE_VIEWS) test/RawBook.swift test/CheckMarkdown.swift viewer/Check.swift -o build/crexx-read
+	$(SWIFT) $(VIEWER_FLAGS) $(PAGE_VIEWS) viewer/LibraryIndex.swift test/RawBook.swift test/CheckMarkdown.swift test/CheckLibrary.swift viewer/Check.swift -o build/crexx-read
 	mkdir -p build/books
 	build/bin/rxipfc viewer/Sample.ipf build/books/Sample.inf
 	set -e; export IPFCARTWORK=test/pos IPFCIMBED=test/pos; \

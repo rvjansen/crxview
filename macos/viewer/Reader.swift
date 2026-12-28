@@ -3,7 +3,7 @@ import PDFKit
 import QuartzCore
 import UniformTypeIdentifiers
 
-private extension View {
+extension View {
     @ViewBuilder
     func onValueChange<Value: Equatable>(of value: Value, perform action: @escaping (Value) -> Void) -> some View {
         if #available(macOS 14, *) {
@@ -11,6 +11,30 @@ private extension View {
         } else {
             onChange(of: value, perform: action)
         }
+    }
+}
+
+@MainActor
+private final class BookPanelRefresh: NSObject {
+    private let panel: NSOpenPanel
+
+    init(_ panel: NSOpenPanel) {
+        self.panel = panel
+        super.init()
+        let button = NSButton(title: "Refresh Folder", target: self, action: #selector(refresh))
+        button.sizeToFit()
+        panel.accessoryView = button
+        panel.isAccessoryViewDisclosed = true
+        NotificationCenter.default.addObserver(self, selector: #selector(becameKey(_:)),
+            name: NSWindow.didBecomeKeyNotification, object: panel)
+    }
+
+    @objc private func becameKey(_ notification: Notification) {
+        refresh()
+    }
+
+    @objc private func refresh() {
+        panel.validateVisibleColumns()
     }
 }
 
@@ -62,6 +86,7 @@ private extension FocusedValues {
 }
 
 private struct PublicationCommands: Commands {
+    @Environment(\.openWindow) private var openWindow
     @FocusedValue(\.publicationActions) private var actions
 
     var body: some Commands {
@@ -69,6 +94,8 @@ private struct PublicationCommands: Commands {
             Button("Open…") { actions?.open() }
                 .keyboardShortcut("o")
                 .disabled(actions == nil)
+            Button("Book Library") { openWindow(id: "book-library") }
+                .keyboardShortcut("l")
         }
         CommandGroup(after: .windowArrangement) {
             Button("Detach Tab") {
@@ -93,6 +120,10 @@ struct Reader: App {
         }
         .defaultSize(width: 990, height: 680)
         .commands { PublicationCommands() }
+        Window("Book Library", id: "book-library") {
+            BookLibrary()
+        }
+        .defaultSize(width: 880, height: 540)
     }
 }
 
@@ -642,11 +673,12 @@ struct Library: View {
     private func open() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.pdf, UTType(filenameExtension: "inf") ?? .data]
-        for ext in ["boo", "djvu", "djv", "md", "markdown"] {
+        for ext in ["hlp", "boo", "djvu", "djv", "md", "markdown"] {
             panel.allowedContentTypes.append(UTType(filenameExtension: ext) ?? .data)
         }
         panel.allowsMultipleSelection = true
-        if panel.runModal() == .OK {
+        let refresh = BookPanelRefresh(panel)
+        if withExtendedLifetime(refresh, { panel.runModal() }) == .OK {
             for url in panel.urls { openPublication(url) }
         }
     }
@@ -821,6 +853,9 @@ struct Library: View {
             .help("Export Markdown or an editable IPF project")
             .disabled(session.book == nil || session.exporting)
             Button(action: open) { Label("Open Book", systemImage: "folder") }
+            Button { openWindow(id: "book-library") } label: {
+                Label("Book Library", systemImage: "books.vertical")
+            }
             Button { turn(-1) } label: {
                 Label("Previous Topic", systemImage: "chevron.left")
             }.disabled(destination(-1) == nil).keyboardShortcut("[")

@@ -34,6 +34,7 @@ import Foundation
 
     static func main() async throws {
         checkPageSwipes()
+        try await checkLibrary()
         let tree = Chapters(levels: [1, 2, 4, 2, 1, 2])
         precondition(tree.branches == [0, 1, 4])
         precondition(tree.visible(collapsed: tree.branches) == [0, 4])

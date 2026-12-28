@@ -1,0 +1,40 @@
+import Foundation
+
+func checkLibrary() async throws {
+    let manager = FileManager.default
+    let folder = manager.temporaryDirectory.appending(path: UUID().uuidString)
+    try manager.createDirectory(at: folder, withIntermediateDirectories: false)
+    defer { try? manager.removeItem(at: folder) }
+    let source = URL(fileURLWithPath: "build/books/Sample.inf")
+    let target = folder.appending(path: "TEST.INF")
+    try manager.copyItem(at: source, to: target)
+    try Data().write(to: folder.appending(path: "ignore.txt"))
+    let index = LibraryIndex()
+    let initial = try await index.scan(folder)
+    precondition(initial.count == 1)
+    let book = await index.titled(initial[0])
+    precondition(book.matches("test.inf") && book.matches("INFVIEWER") && !book.matches("missing"))
+
+    // Replace the file atomically with a different title of the same length.
+    var data = try Data(contentsOf: source)
+    let range = data.range(of: Data("infviewer".utf8))!
+    data.replaceSubrange(range, with: "New Title".utf8)
+    try data.write(to: target, options: .atomic)
+    try manager.setAttributes([.modificationDate: book.modified], ofItemAtPath: target.path)
+    let changed = try await index.scan(folder)
+    let updated = await index.titled(changed[0])
+    precondition(updated.revision.inode != book.revision.inode && updated.title == "New Title")
+    try manager.removeItem(at: target)
+    let empty = try await index.scan(folder)
+    precondition(empty.isEmpty)
+
+    // The local BookManager samples are optional on CI.
+    let sample = URL(fileURLWithPath: "../boo/ELBECX01.BOO")
+    if manager.fileExists(atPath: sample.path) {
+        try manager.copyItem(at: sample, to: folder.appending(path: "sample.BOO"))
+        let books = try await index.scan(folder)
+        let entry = await index.titled(books[0])
+        precondition(entry.matches("Supporting CICS/IMS Subsystem Guide"))
+    }
+    print("Checked library titles, search, replacement and removal")
+}
