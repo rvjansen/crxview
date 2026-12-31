@@ -5,7 +5,7 @@ func checkLibrary() async throws {
     let folder = manager.temporaryDirectory.appending(path: UUID().uuidString)
     try manager.createDirectory(at: folder, withIntermediateDirectories: false)
     defer { try? manager.removeItem(at: folder) }
-    let source = URL(fileURLWithPath: "build/books/Sample.inf")
+    let source = Check.buildDirectory.appending(path: "books/Sample.inf")
     let target = folder.appending(path: "TEST.INF")
     try manager.copyItem(at: source, to: target)
     try Data().write(to: folder.appending(path: "ignore.txt"))
@@ -47,7 +47,7 @@ func checkLibrary() async throws {
     precondition(empty.isEmpty)
 
     // The local BookManager samples are optional on CI.
-    let sample = URL(fileURLWithPath: "../boo/ELBECX01.BOO")
+    let sample = Check.buildDirectory.appending(path: "../../boo/ELBECX01.BOO").standardizedFileURL
     if manager.fileExists(atPath: sample.path) {
         try manager.copyItem(at: sample, to: folder.appending(path: "sample.BOO"))
         let books = try await index.scan(folder)

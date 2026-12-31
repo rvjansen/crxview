@@ -3,6 +3,10 @@ import SwiftUI
 import Foundation
 
 @main struct Check {
+    // Both the macOS and repository-root test scripts run build/crexx-read.
+    static let buildDirectory = URL(fileURLWithPath: CommandLine.arguments[0])
+        .standardizedFileURL.deletingLastPathComponent()
+
     static func checkPageSwipes() {
         for step in [-1, 1] {
             let sign = CGFloat(step)
@@ -47,7 +51,7 @@ import Foundation
     }
 
     @MainActor static func checkLinkedNotice() throws {
-        let book = try Book(url: URL(fileURLWithPath: "../doc/ED1RBA00.BOO"))
+        let book = try Book(url: buildDirectory.appending(path: "../../doc/ED1RBA00.BOO").standardizedFileURL)
         precondition(book.topics.count == 577 && book.topics[1].title == "Notices")
         let blocks = try book.blocks(book.topics[1])
         precondition(blocks.count == 1 && blocks[0].fixed && blocks[0].links.map(\.target) == [5])
