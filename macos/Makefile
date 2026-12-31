@@ -31,7 +31,7 @@ check:
 install: tools
 	mkdir -p "$(DESTDIR)$(PREFIX)/bin" "$(DESTDIR)$(PREFIX)/share/rxipfc"
 	install -m 755 build/bin/rxipfc build/bin/inf2ipf build/bin/md2ipf build/bin/book2md "$(DESTDIR)$(PREFIX)/bin/"
-	cp COPYING AUTHORS README.md "$(DESTDIR)$(PREFIX)/share/rxipfc/"
+	cp LICENSE AUTHORS README.md "$(DESTDIR)$(PREFIX)/share/rxipfc/"
 package: check
 	$(MAKE) install DESTDIR="$(CURDIR)/build/stage" PREFIX=/rxipfc
 	tar -czf build/rxipfc-macos-$(shell uname -m).tar.gz -C build/stage rxipfc
@@ -58,7 +58,7 @@ viewer: build/bin/rxipfc build/libinf.a ../README.ipf viewer/Reader.bmp $(IPFC_D
 	mkdir -p "$(APP)/MacOS" "$(APP)/Resources/share/ipfc"
 	$(SWIFT) $(VIEWER_FLAGS) -O $(PAGE_VIEWS) viewer/LibraryIndex.swift viewer/BookLibrary.swift viewer/PDFGraphics.swift viewer/Reader.swift -o "$(APP)/MacOS/$(VIEWER)"
 	cp viewer/Info.plist "$(APP)/"
-	cp viewer/INFReader.icns viewer/Credits.rtf COPYING AUTHORS "$(APP)/Resources/"
+	cp viewer/INFReader.icns viewer/Credits.rtf LICENSE AUTHORS "$(APP)/Resources/"
 	cp $(IPFC_DATA) "$(APP)/Resources/share/ipfc/"
 	build/bin/rxipfc --utf8 ../README.ipf "$(APP)/Resources/README.inf"
 	codesign --force --sign - "build/$(VIEWER).app"

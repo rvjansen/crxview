@@ -143,7 +143,9 @@ test executable also accepts an original and a rebuilt INF file.
 
 ## License
 
-See COPYING and AUTHORS. Any use, including reproduction, modification or
+See [LICENSE](LICENSE) for crxview and [AUTHORS](AUTHORS) for Open Watcom credits.
+
+For files carrying the Open Watcom notice, any use, including reproduction, modification or
 distribution, constitutes acceptance of the Sybase Open Watcom Public
 License 1.0. If you do not accept all its terms, do not use the code.
 

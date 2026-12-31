@@ -73,7 +73,7 @@ def package(target, viewer=None):
             if target == "macos-x86_64":
                 # Intel linkers can leave standalone executables unsigned.
                 subprocess.run(["codesign", "--force", "--sign", "-", binary], check=True)
-        for notice in ("AUTHORS", "COPYING"):
+        for notice in ("AUTHORS", "LICENSE"):
             shutil.copy2(ROOT / "macos" / notice, stage)
         shutil.copy2(source / "LICENSE", stage / "cREXX-LICENSE.txt")
         # Exercise the staged compiler and exporter away from the build directory.
