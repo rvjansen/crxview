@@ -7,7 +7,7 @@ $(BUILD)/libboo_layout.a: $(CREXX_BIN)/classlib.rxbin
 $(PACKAGES): $(BUILD)/lib%.a: crexx/%.crexx $(CREXX_SDK)
 	mkdir -p $(BUILD)
 	cp $< $(BUILD)/
-	cd $(BUILD) && rxc $* && rxas $* && rxforge --emit-lib -o lib$*.a $*.rxbin $(EXTRA_MODULES)
+	cd $(BUILD) && "$(abspath $(CREXX_BIN))/rxc" $* && "$(abspath $(CREXX_BIN))/rxas" $* && "$(abspath $(CREXX_BIN))/rxforge" --emit-lib -o lib$*.a $*.rxbin $(EXTRA_MODULES)
 
 $(BUILD)/inf.o: crexx/inf.c crexx/inf.h crexx/project.h crexx/forge.mk crexx/engine.mk $(CREXX_SDK)
 	mkdir -p $(BUILD)

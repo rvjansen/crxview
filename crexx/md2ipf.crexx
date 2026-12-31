@@ -245,14 +245,14 @@ inlineText: procedure = .string
       when pos(ch,'*_`~') > 0 then do
         if substr(text,i,2) == ch||ch then token = ch||ch
         next = i+length(token)
-        stop = pos(token,text,next)
+        tokenEnd = pos(token,text,next)
         insideWord = ch == '_' & i > 1 & pos(lower(substr(text,max(1,i-1),1)),'abcdefghijklmnopqrstuvwxyz0123456789') > 0
-        if stop <= next | token == '~' | insideWord | (ch <> '`' & substr(text,next,1) == ' ') then do
+        if tokenEnd <= next | token == '~' | insideWord | (ch <> '`' & substr(text,next,1) == ' ') then do
           i = i+1
           iterate
         end
-        value = substr(text,next,stop-next)
-        next = stop+length(token)
+        value = substr(text,next,tokenEnd-next)
+        next = tokenEnd+length(token)
         tag = 'hp1'
         if length(token) = 2 then tag = 'hp2'
         if ch == '`' then tag = 'hp4'

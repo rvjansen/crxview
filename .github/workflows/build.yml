@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         id: linux-sdk
         with:
           path: |
             build/sdk/bin
             build/sdk/generated
-          key: crexx-linux-${{ matrix.runner }}-${{ hashFiles('crexx/revision.txt', 'linux/build-crexx.sh', 'linux/dependencies.txt') }}
+          key: crexx-linux-${{ matrix.runner }}-${{ hashFiles('crexx/revision.txt', '.github/scripts/build-sdk.sh', 'linux/build-crexx.sh', 'linux/dependencies.txt') }}
       - name: Install dependencies and fetch pinned cREXX headers
         run: |
           sudo apt-get update
@@ -44,6 +44,13 @@ jobs:
       - name: Build pinned cREXX
         if: steps.linux-sdk.outputs.cache-hit != 'true'
         run: sh linux/build-crexx.sh build/crexx build/sdk
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        if: steps.linux-sdk.outputs.cache-hit != 'true'
+        with:
+          path: |
+            build/sdk/bin
+            build/sdk/generated
+          key: ${{ steps.linux-sdk.outputs.cache-primary-key }}
       - name: Build, test and package GTK viewer and tools
         run: |
           cmake -S . -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release \
@@ -81,7 +88,7 @@ jobs:
           path: |
             build/${{ matrix.arch }}/crexx-llvm/bin
             build/${{ matrix.arch }}/crexx-llvm/generated
-          key: crexx-v1-windows-${{ matrix.arch }}-${{ hashFiles('crexx/revision.txt', '.github/scripts/crexx_sdk.py', 'windows/bootstrap.ps1', '.github/workflows/build.yml') }}
+          key: crexx-v1-windows-${{ matrix.arch }}-${{ hashFiles('crexx/revision.txt', '.github/scripts/crexx_sdk.py', 'windows/bootstrap.ps1') }}
       - name: Try pinned cREXX SDK
         if: steps.toolchain.outputs.cache-hit != 'true' && matrix.arch == 'x64'
         run: python .github/scripts/crexx_sdk.py windows-${{ matrix.arch }} build/${{ matrix.arch }}/crexx-llvm
@@ -117,13 +124,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         id: toolchain
         with:
           path: |
             build/crexx-llvm/bin
             build/crexx-llvm/generated
-          key: crexx-v1-macos-${{ env.MAC_ARCH }}-${{ hashFiles('crexx/revision.txt', '.github/scripts/crexx_sdk.py', 'windows/bootstrap.ps1', '.github/workflows/build.yml') }}
+          key: crexx-macos-${{ env.MAC_ARCH }}-${{ hashFiles('crexx/revision.txt', '.github/scripts/crexx_sdk.py', '.github/scripts/build-sdk.sh') }}
       - name: Try pinned cREXX SDK
         if: steps.toolchain.outputs.cache-hit != 'true'
         run: python3 .github/scripts/crexx_sdk.py macos-${{ env.MAC_ARCH }} build/crexx-llvm
@@ -138,16 +145,15 @@ jobs:
           git -C "$CREXX_SRC" checkout --detach "$revision"
           echo "$CREXX_BIN" >> "$GITHUB_PATH"
           if [[ -d "$CREXX_BIN" ]]; then exit 0; fi
-          llvm="$(brew --prefix)/opt/llvm@18/lib/cmake/llvm"
-          if [[ ! -f "$llvm/LLVMConfig.cmake" ]]; then
-            brew install llvm
-            llvm="$(brew --prefix llvm)/lib/cmake/llvm"
-          fi
-          cmake -S "$CREXX_SRC" -B build/crexx-llvm -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$MAC_ARCH" \
-            -DBUILD_TESTING=OFF -DENABLE_LLAMA=OFF -DCREXX_ENABLE_JIT=ON -DLLVM_DIR="$llvm"
-          cmake --build build/crexx-llvm --parallel 3 --target \
-            rxc rxas rxlink rxvm rxforge rxstdlib_forge rxvml rxpashim cstream_static
+          export LLVM_DIR="$(bash "$CREXX_SRC/scripts/ci-macos-llvm.sh" "macos-$MAC_ARCH")"
+          sh .github/scripts/build-sdk.sh "$CREXX_SRC" "$CREXX_HOME"
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        if: steps.toolchain.outputs.cache-hit != 'true'
+        with:
+          path: |
+            build/crexx-llvm/bin
+            build/crexx-llvm/generated
+          key: ${{ steps.toolchain.outputs.cache-primary-key }}
       - name: Build and test the SwiftUI app and native tools
         run: |
           make engine-check

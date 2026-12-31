@@ -110,7 +110,8 @@ try {
             '-DENABLE_LLAMA=OFF','-DBUILD_TESTING=OFF',"-DLLVM_DIR=$llvm/lib/cmake/llvm","-DPython3_EXECUTABLE=$python"))
         # rxipfc's native link needs the static stream provider in addition to the VM plugin.
         Invoke-BuildTool cmake @('--build',$toolchain,'--parallel',$Jobs,'--target',
-            'crexx','rxvm','rxforge','rxas','rxlink','rxc','rxstdlib_forge','rxcpack','cstream_static')
+            'crexx','rxvm','rxforge','rxas','rxlink','rxc','rxstdlib_forge','rxcpack','cstream_static',
+            'rxvml','rxpashim','library','classlib','classlib_native','fs_provider_package')
     }
     Invoke-BuildTool cmake ($common + @('-S',$repo,'-B',$native,'-DCRXVIEW_ENGINE=ON','-DCRXVIEW_VIEWER=ON',
         '-DBUILD_TESTING=ON',"-DCREXX_BIN=$env:CREXX_BIN","-DCREXX_SRC=$CrexxSource",

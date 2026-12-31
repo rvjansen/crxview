@@ -39,7 +39,8 @@ The [workflow](.github/workflows/build.yml) runs only on demand. In GitHub,
 choose **Actions → Build and package → Run workflow**. Select **Build only Linux packages**
 to build both Ubuntu architectures and skip Windows and macOS. All builds use the
 [same cREXX revision](crexx/revision.txt). CI caches the native toolchain by platform
-and revision. On a cache miss, macOS and Windows x64 try the exact SDK from
+and revision. Linux and macOS save the SDK before the viewer tests so a failed
+test run can reuse it on retry. On a cache miss, macOS and Windows x64 try the exact SDK from
 the cREXX `dev-snapshot` release and verify its SHA-256 against GitHub's
 asset digest. A mismatch fails the job. Missing or incomplete SDKs and
 Windows ARM64 use a source build. All jobs fetch the matching source for
@@ -103,6 +104,23 @@ macos/build/bin/rxipfc crexx/compiler/test/hello.ipf macos/build/hello.inf
 The compiler builds independently of the viewer.
 See the [compiler notes](crexx/compiler/README.md) for the supported
 IPF subset, format limits and comparison tests.
+
+## Cache the pinned SDK locally on macOS
+
+With CMake, Ninja and Homebrew LLVM installed, use a clean cREXX checkout
+at the commit in `crexx/revision.txt`. From the crxview repository root run
+
+```sh
+export CREXX_SRC=/path/to/CREXX
+export CREXX_HOME="$PWD/build/crexx-llvm"
+export CREXX_BIN="$CREXX_HOME/bin"
+LLVM_DIR="$(brew --prefix llvm)/lib/cmake/llvm" sh .github/scripts/build-sdk.sh "$CREXX_SRC" "$CREXX_HOME"
+export PATH="$CREXX_BIN:$PATH"
+make engine-check
+```
+
+Reuse the exports in later shells. Keep the matching checkout for the bridge
+headers. Rerun the script after updating the pin and checkout.
 
 ## Build the engine without Swift
 

@@ -76,19 +76,19 @@ do chain = 1 to 32
     obj = number(nextToken(b,cursor))
     if obj < 1 | obj >= 250000 then return 1
     offsets[obj+1] = xref
-    trailer = header(b,offsets,packedObjects,obj)
-    if pos('/XRef',trailer) = 0 | pos('/Encrypt',trailer) > 0 then return 1
-    if pos('/Prev',trailer) > 0 | pos('/Index',trailer) > 0 then return 1
-    root = keyNumber(trailer,'Root')
-    xrefCount = keyNumber(trailer,'Size')
-    widths = refs(trailer,'W')
+    xrefHeader = header(b,offsets,packedObjects,obj)
+    if pos('/XRef',xrefHeader) = 0 | pos('/Encrypt',xrefHeader) > 0 then return 1
+    if pos('/Prev',xrefHeader) > 0 | pos('/Index',xrefHeader) > 0 then return 1
+    root = keyNumber(xrefHeader,'Root')
+    xrefCount = keyNumber(xrefHeader,'Size')
+    widths = refs(xrefHeader,'W')
     if xrefCount <= obj | xrefCount > 250000 | words(widths) <> 3 then return 1
     if word(widths,1) <> 1 then return 1
     xrefA = number(word(widths,2))
     xrefC = number(word(widths,3))
     if xrefA < 1 | xrefA > 4 | xrefC < 1 | xrefC > 4 then return 1
     if args[0] = 1 then do
-      xrefRequest = streamRange(b,xref,trailer)
+      xrefRequest = streamRange(b,xref,xrefHeader)
       if xrefRequest == '' then return 1
       say 'Z' xrefRequest
       return 0

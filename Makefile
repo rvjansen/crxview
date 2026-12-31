@@ -36,9 +36,9 @@ rxipfc: $(BUILD)/bin/rxipfc
 $(BUILD)/bin/rxipfc: crexx/compiler/rxipfc.crexx Makefile $(CREXX_SDK) $(CREXX_BIN)/classlib.rxbin
 	mkdir -p $(BUILD)/compiler $(BUILD)/bin
 	cp $< $(BUILD)/compiler/
-	cd $(BUILD)/compiler && rxc rxipfc && rxas rxipfc
+	cd $(BUILD)/compiler && "$(abspath $(CREXX_BIN))/rxc" rxipfc && "$(abspath $(CREXX_BIN))/rxas" rxipfc
 	# Forge the reader-independent compiler and its libraries as one package.
-	cd $(BUILD)/compiler && rxforge --no-stdlib -s -o ../bin/rxipfc rxipfc.rxbin \
+	cd $(BUILD)/compiler && "$(abspath $(CREXX_BIN))/rxforge" --no-stdlib -s -o ../bin/rxipfc rxipfc.rxbin \
 	    "$(abspath $(CREXX_BIN))/library.rxbin" "$(abspath $(CREXX_BIN))/classlib.rxbin"
 
 rxipfc-check: crexx-check
